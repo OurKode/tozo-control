@@ -1,11 +1,13 @@
 package com.ourkode.tozocontrol.ui.settings
 
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -15,7 +17,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import com.ourkode.tozocontrol.theme.LocalHapticEnabled
 import com.ourkode.tozocontrol.theme.performIf
 import androidx.compose.runtime.Composable
@@ -162,14 +169,14 @@ private fun SettingsTopBar(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Pengaturan Tampilan",
+                text = "Display Settings",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Tema, warna aksen, dan getaran sentuhan",
+                text = "Theme, accent palette, and haptic feedback",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -188,7 +195,11 @@ fun BackIconButton(
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = "Navigate back"
+                role = Role.Button
+            },
         contentAlignment = Alignment.Center
     ) {
         val strokeColor = MaterialTheme.colorScheme.onSurface
@@ -241,10 +252,10 @@ private fun ThemeModeItem(
     )
 
     val description = when (mode) {
-        AppThemeMode.SYSTEM -> "Mengikuti tema perangkat Android"
-        AppThemeMode.LIGHT -> "Latar terang dengan teks kontras tinggi"
-        AppThemeMode.DARK -> "Latar gelap abu-abu studio"
-        AppThemeMode.AMOLED -> "Hitam pekat (#000000) untuk hemat daya layar OLED"
+        AppThemeMode.SYSTEM -> "Matches your Android system theme"
+        AppThemeMode.LIGHT -> "Warm editorial canvas with high-contrast text"
+        AppThemeMode.DARK -> "Studio dark charcoal background"
+        AppThemeMode.AMOLED -> "True black (#000000) surface for OLED screens"
     }
 
     Row(
@@ -257,20 +268,21 @@ private fun ThemeModeItem(
                 color = borderCol,
                 shape = RoundedCornerShape(8.dp)
             )
-            .clickable {
-                haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
-                onClick()
-            }
+            .selectable(
+                selected = isSelected,
+                role = Role.RadioButton,
+                onClick = {
+                    haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
+                    onClick()
+                }
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         RadioButton(
             selected = isSelected,
-            onClick = {
-                haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
-                onClick()
-            },
+            onClick = null,
             colors = RadioButtonDefaults.colors(
                 selectedColor = MaterialTheme.colorScheme.primary,
                 unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -298,7 +310,7 @@ private fun ThemeModeSection(
     currentMode: AppThemeMode,
     onModeSelected: (AppThemeMode) -> Unit
 ) {
-    SectionCard(title = "Mode Tema", subtitle = "Pilih tampilan terang, gelap, atau hemat baterai") {
+    SectionCard(title = "Theme Mode", subtitle = "Choose light, dark, or pure black canvas") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppThemeMode.entries.forEach { mode ->
                 ThemeModeItem(
@@ -319,8 +331,8 @@ private fun DynamicColorSection(
     val isSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     SectionCard(
-        title = "Warna Dinamis (Material You)",
-        subtitle = "Menyesuaikan aksen aplikasi dengan wallpaper sistem"
+        title = "Dynamic Color (Material You)",
+        subtitle = "Derive app accents from your system wallpaper"
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -329,7 +341,7 @@ private fun DynamicColorSection(
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
                 Text(
-                    text = if (isSupported) "Gunakan Warna Wallpaper" else "Perlu Android 12+",
+                    text = if (isSupported) "Use Wallpaper Colors" else "Requires Android 12+",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -337,9 +349,9 @@ private fun DynamicColorSection(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (isSupported) {
-                        "Mengambil palet warna dari wallpaper beranda (Android 12+)."
+                        "Extracts accent tones from your home wallpaper on Android 12+."
                     } else {
-                        "Fitur ini memerlukan perangkat dengan Android 12 (API 31) ke atas."
+                        "Requires a device running Android 12 (API 31) or higher."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -388,10 +400,15 @@ private fun ColorPaletteItem(
                 color = borderCol,
                 shape = RoundedCornerShape(8.dp)
             )
-            .clickable(enabled = enabled) {
-                haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
-                onClick()
-            }
+            .selectable(
+                selected = isSelected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = {
+                    haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
+                    onClick()
+                }
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -419,7 +436,7 @@ private fun ColorPaletteItem(
             exit = fadeOut(animationSpec = tween(100)) + shrinkHorizontally(animationSpec = tween(100))
         ) {
             Text(
-                text = "Aktif",
+                text = "Active",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -435,11 +452,11 @@ private fun ColorPaletteSection(
     onPaletteSelected: (ColorPalette) -> Unit
 ) {
     SectionCard(
-        title = "Palet Warna Manual",
+        title = "Manual Color Palette",
         subtitle = if (enabled) {
-            "Pilih aksen warna saat Warna Dinamis dimatikan"
+            "Pick an accent palette when Dynamic Color is off"
         } else {
-            "Matikan Warna Dinamis di atas untuk memilih palet ini"
+            "Turn off Dynamic Color above to pick a manual palette"
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -461,8 +478,8 @@ private fun HapticFeedbackSection(
     onToggle: (Boolean) -> Unit
 ) {
     SectionCard(
-        title = "Getaran Sentuhan (Haptic)",
-        subtitle = "Respons getaran saat menyentuh slider dan tombol"
+        title = "Haptic Feedback",
+        subtitle = "Tactile response on sliders and controls"
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -471,14 +488,14 @@ private fun HapticFeedbackSection(
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
                 Text(
-                    text = "Aktifkan Getaran",
+                    text = "Enable Haptics",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Memberikan getaran taktil saat mengatur frekuensi Equalizer dan memilih preset.",
+                    text = "Triggers subtle vibration when adjusting equalizer bands and presets.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -494,9 +511,23 @@ private fun HapticFeedbackSection(
 
 @Composable
 private fun AboutAppSection() {
+    val context = LocalContext.current
+    val appVersion = androidx.compose.runtime.remember {
+        try {
+            val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            pInfo.versionName ?: "1.0.0"
+        } catch (_: Exception) {
+            "1.0.0"
+        }
+    }
     SectionCard(
-        title = "Tentang Aplikasi",
-        subtitle = "Kontrol langsung hardware earbud tanpa pelacak"
+        title = "About",
+        subtitle = "Direct earbud hardware control with zero tracking"
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -505,12 +536,12 @@ private fun AboutAppSection() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Versi Aplikasi",
+                    text = "App Version",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "v1.4.0 (AeroSound 3)",
+                    text = "v$appVersion (AeroSound 3)",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -525,12 +556,12 @@ private fun AboutAppSection() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Pelacak & Iklan",
+                    text = "Tracking & Ads",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Nol / Tanpa Pelacak",
+                    text = "None",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -545,12 +576,12 @@ private fun AboutAppSection() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Komunikasi BLE",
+                    text = "BLE Transport",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Register GATT Langsung (Lokal)",
+                    text = "Direct Local GATT",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface

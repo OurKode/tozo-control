@@ -8,18 +8,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class AppThemeMode(val label: String) {
-    SYSTEM("Ikuti Sistem"),
-    LIGHT("Mode Terang"),
-    DARK("Mode Gelap"),
+    SYSTEM("Follow System"),
+    LIGHT("Light Mode"),
+    DARK("Dark Mode"),
     AMOLED("Pure AMOLED")
 }
 
 enum class ColorPalette(val label: String, val previewColor: Long) {
-    EDITORIAL("Editorial (Hitam Arang)", 0xFF19191C),
-    OCEANIC("Oceanic (Biru Laut)", 0xFF0284C7),
-    FOREST("Forest (Hijau Pinus)", 0xFF059669),
-    SUNSET("Sunset (Jingga Senja)", 0xFFEA580C),
-    AMETHYST("Amethyst (Ungu Lembayung)", 0xFF7C3AED)
+    EDITORIAL("Editorial (Charcoal)", 0xFF19191C),
+    OCEANIC("Oceanic (Cobalt)", 0xFF0284C7),
+    FOREST("Forest (Emerald)", 0xFF059669),
+    SUNSET("Sunset (Amber)", 0xFFEA580C),
+    AMETHYST("Amethyst (Violet)", 0xFF7C3AED)
 }
 
 data class AppSettings(

@@ -42,6 +42,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -122,6 +127,7 @@ fun MainScreen(
     val isGameMode by viewModel.isGameMode.collectAsStateWithLifecycle()
     val currentNoiseMode by viewModel.currentNoiseMode.collectAsStateWithLifecycle()
     val currentEq by viewModel.currentEq.collectAsStateWithLifecycle()
+    val eqSyncRevision by viewModel.eqSyncRevision.collectAsStateWithLifecycle()
     val touchConfig by viewModel.touchConfig.collectAsStateWithLifecycle()
 
     val isNoisePending by viewModel.isNoisePending.collectAsStateWithLifecycle()
@@ -166,8 +172,19 @@ fun MainScreen(
             .apply()
     }
 
+    var hasInitializedEqPersist by remember { mutableStateOf(false) }
+    LaunchedEffect(activePreset, eqGains, customGains) {
+        if (!hasInitializedEqPersist) {
+            hasInitializedEqPersist = true
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(300)
+        persistEqState(activePreset, eqGains, customGains)
+    }
+
     // Sync hardware EQ curve directly from TWS notifications
-    LaunchedEffect(currentEq) {
+    LaunchedEffect(eqSyncRevision) {
+        if (eqSyncRevision == 0) return@LaunchedEffect
         if (currentEq.size == 10) {
             val matchingPreset = PRESET_MAP.entries.firstOrNull { (_, presetGains) ->
                 presetGains.zip(currentEq).all { (a, b) -> kotlin.math.abs(a - b) < 0.15f }
@@ -191,6 +208,15 @@ fun MainScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { perms ->
         if (perms.values.all { it }) viewModel.connect()
+    }
+
+    fun hasBlePermissions(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        } else {
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -218,7 +244,7 @@ fun MainScreen(
         val adapterOn = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled == true
         if (isConnected) {
             viewModel.queryDeviceTelemetry()
-        } else if (adapterOn && !isConnecting) {
+        } else if (adapterOn && !isConnecting && hasBlePermissions()) {
             viewModel.connect()
         }
     }
@@ -380,7 +406,6 @@ fun MainScreen(
                                 eqGains = updated
                                 customGains = updated
                                 activePreset = "Custom"
-                                persistEqState("Custom", updated, updated)
                             }
                         )
                     }
@@ -522,7 +547,6 @@ fun MainScreen(
                                             eqGains = updated
                                             customGains = updated
                                             activePreset = "Custom"
-                                            persistEqState("Custom", updated, updated)
                                         }
                                     )
 
@@ -667,7 +691,11 @@ fun SettingsIconButton(
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = "Open settings"
+                role = Role.Button
+            },
         contentAlignment = Alignment.Center
     ) {
         val strokeColor = MaterialTheme.colorScheme.onSurface
@@ -753,6 +781,10 @@ private fun SegmentedModeSelector(
                     .clickable {
                         haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
                         onTabSelected(tab)
+                    }
+                    .semantics {
+                        role = Role.Tab
+                        selected = isSelected
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -1174,7 +1206,7 @@ private fun EqualizerPanel(
                     onClick = onResetFlat,
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 38.dp)
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     Text(
                         text = "Flat",
@@ -1189,7 +1221,7 @@ private fun EqualizerPanel(
                     enabled = isConnected && !isPending,
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 38.dp)
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     if (isPending) {
                         CircularProgressIndicator(
@@ -1375,6 +1407,7 @@ private fun InteractiveGraphicEq(
     val haptic = LocalHapticFeedback.current
     val isHaptic = LocalHapticEnabled.current
     val currentOnGainChange by rememberUpdatedState(onGainChange)
+    val currentEqGains by rememberUpdatedState(eqGains)
 
     fun triggerHaptic() {
         haptic.performIf(isHaptic, HapticFeedbackType.TextHandleMove)
@@ -1388,9 +1421,12 @@ private fun InteractiveGraphicEq(
     val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
 
-    // Reusable Path allocations to eliminate per-frame GC allocations
+    // Reusable Path and coordinate buffers to eliminate per-frame GC allocations
     val curvePath = remember { Path() }
     val fillPath = remember { Path() }
+    val dbMarkValues = remember { floatArrayOf(10f, 5f, 0f, -5f, -10f) }
+    val pointX = remember { FloatArray(10) }
+    val pointY = remember { FloatArray(10) }
 
     // Pre-measured static label layouts to prevent layout thrashing inside Canvas draw loop
     val cachedDbLayouts = remember(textMeasurer, onSurfaceColor, onSurfaceVariantColor) {
@@ -1439,8 +1475,8 @@ private fun InteractiveGraphicEq(
         }
     }
 
-    // M3 Expressive tactile spring animation for all 10 hardware EQ bands
-    val animatedGains = (0..9).map { index ->
+    // M3 Expressive tactile spring animation states read only in Canvas draw phase
+    val animatedGainStates = List(10) { index ->
         val target = eqGains.getOrElse(index) { 0f }.coerceIn(-10f, 10f)
         animateFloatAsState(
             targetValue = target,
@@ -1449,7 +1485,7 @@ private fun InteractiveGraphicEq(
                 stiffness = Spring.StiffnessMediumLow
             ),
             label = "band_fader_$index"
-        ).value
+        )
     }
 
     Column(modifier = modifier) {
@@ -1486,7 +1522,7 @@ private fun InteractiveGraphicEq(
                             val rawDb = frac * 20f - 10f
                             val roundedDb = (rawDb * 2).roundToInt() / 2.0f
 
-                            if (roundedDb != eqGains.getOrElse(bandIndex) { 0f }) {
+                            if (roundedDb != currentEqGains.getOrElse(bandIndex) { 0f }) {
                                 triggerHaptic()
                                 currentOnGainChange(bandIndex, roundedDb)
                             }
@@ -1517,15 +1553,8 @@ private fun InteractiveGraphicEq(
                 val zeroY = topPad + usableHeight * 0.5f
 
                 // Horizontal Reference Grid Lines & dB Labels (+10, 0, -10 dB)
-                val dbMarks = listOf(
-                    10f to topPad,
-                    5f to topPad + usableHeight * 0.25f,
-                    0f to zeroY,
-                    -5f to topPad + usableHeight * 0.75f,
-                    -10f to topPad + usableHeight
-                )
-
-                for ((db, y) in dbMarks) {
+                for (db in dbMarkValues) {
+                    val y = topPad + ((10f - db) / 20f) * usableHeight
                     val isZero = db == 0f
                     drawLine(
                         color = if (isZero) outlineColor.copy(alpha = 0.9f) else outlineColor.copy(alpha = 0.3f),
@@ -1544,7 +1573,6 @@ private fun InteractiveGraphicEq(
                 }
 
                 // Vertical Band Guides & Bottom Frequency Labels
-                val points = mutableListOf<Offset>()
                 for (i in 0..9) {
                     val x = leftPad + i * bandStep
                     val isSelected = i == selectedBandIndex
@@ -1563,37 +1591,37 @@ private fun InteractiveGraphicEq(
                         topLeft = Offset(x - freqLayout.size.width / 2f, size.height - bottomPad + 5.dp.toPx())
                     )
 
-                    val gain = animatedGains.getOrElse(i) { 0f }.coerceIn(-10f, 10f)
+                    val gain = animatedGainStates[i].value.coerceIn(-10f, 10f)
                     val norm = (gain + 10f) / 20f
-                    val y = topPad + (1f - norm) * usableHeight
-                    points.add(Offset(x, y))
+                    pointX[i] = x
+                    pointY[i] = topPad + (1f - norm) * usableHeight
                 }
 
                 // Reusable Spline Curve Path (zero allocation)
                 curvePath.reset()
-                curvePath.moveTo(points[0].x, points[0].y)
+                curvePath.moveTo(pointX[0], pointY[0])
                 for (i in 0 until 9) {
-                    val p0 = points[i]
-                    val p1 = points[i + 1]
-                    val dx = p1.x - p0.x
-                    val c1 = Offset(p0.x + dx * 0.5f, p0.y)
-                    val c2 = Offset(p1.x - dx * 0.5f, p1.y)
-                    curvePath.cubicTo(c1.x, c1.y, c2.x, c2.y, p1.x, p1.y)
+                    val x0 = pointX[i]
+                    val y0 = pointY[i]
+                    val x1 = pointX[i + 1]
+                    val y1 = pointY[i + 1]
+                    val midX = (x0 + x1) * 0.5f
+                    curvePath.cubicTo(midX, y0, midX, y1, x1, y1)
                 }
 
                 // Reusable Translucent Fill Path (zero allocation)
                 fillPath.reset()
-                fillPath.moveTo(points[0].x, zeroY)
-                fillPath.lineTo(points[0].x, points[0].y)
+                fillPath.moveTo(pointX[0], zeroY)
+                fillPath.lineTo(pointX[0], pointY[0])
                 for (i in 0 until 9) {
-                    val p0 = points[i]
-                    val p1 = points[i + 1]
-                    val dx = p1.x - p0.x
-                    val c1 = Offset(p0.x + dx * 0.5f, p0.y)
-                    val c2 = Offset(p1.x - dx * 0.5f, p1.y)
-                    fillPath.cubicTo(c1.x, c1.y, c2.x, c2.y, p1.x, p1.y)
+                    val x0 = pointX[i]
+                    val y0 = pointY[i]
+                    val x1 = pointX[i + 1]
+                    val y1 = pointY[i + 1]
+                    val midX = (x0 + x1) * 0.5f
+                    fillPath.cubicTo(midX, y0, midX, y1, x1, y1)
                 }
-                fillPath.lineTo(points[9].x, zeroY)
+                fillPath.lineTo(pointX[9], zeroY)
                 fillPath.close()
 
                 drawPath(
@@ -1610,7 +1638,7 @@ private fun InteractiveGraphicEq(
 
                 // Draw Band Control Nodes
                 for (i in 0..9) {
-                    val pt = points[i]
+                    val pt = Offset(pointX[i], pointY[i])
                     val isSelected = i == selectedBandIndex
 
                     if (isSelected) {
@@ -1625,7 +1653,8 @@ private fun InteractiveGraphicEq(
                 }
 
                 // Tooltip Pill above or below Active Node (zero-allocation cached layout)
-                val selPt = points[selectedBandIndex]
+                val selX = pointX[selectedBandIndex]
+                val selY = pointY[selectedBandIndex]
                 val selGain = eqGains.getOrElse(selectedBandIndex) { 0f }
                 val stepKey = (selGain * 2).roundToInt().coerceIn(-20, 20)
                 val badgeText = cachedBadgeLayouts[stepKey] ?: textMeasurer.measure(
@@ -1642,13 +1671,13 @@ private fun InteractiveGraphicEq(
                 val badgeW = badgeText.size.width + badgePadH * 2
                 val badgeH = badgeText.size.height + badgePadV * 2
 
-                val badgeCenterY = if (selPt.y - 22.dp.toPx() > topPad) {
-                    selPt.y - 18.dp.toPx()
+                val badgeCenterY = if (selY - 22.dp.toPx() > topPad) {
+                    selY - 18.dp.toPx()
                 } else {
-                    selPt.y + 18.dp.toPx()
+                    selY + 18.dp.toPx()
                 }
                 val maxBadgeX = (size.width - rightPad - badgeW / 2f).coerceAtLeast(leftPad + badgeW / 2f)
-                val badgeCenterX = selPt.x.coerceIn(leftPad + badgeW / 2f, maxBadgeX)
+                val badgeCenterX = selX.coerceIn(leftPad + badgeW / 2f, maxBadgeX)
                 val badgeTopLeft = Offset(badgeCenterX - badgeW / 2f, badgeCenterY - badgeH / 2f)
 
                 drawRoundRect(
@@ -1934,10 +1963,16 @@ private fun TouchControlsPanel(
             ) {
                 Box(
                     modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(if (selectedEarbud == 0) MaterialTheme.colorScheme.surface else Color.Transparent)
                         .clickable { selectedEarbud = 0 }
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .semantics {
+                            role = Role.Tab
+                            selected = selectedEarbud == 0
+                        }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         "Left",
@@ -1948,10 +1983,16 @@ private fun TouchControlsPanel(
                 }
                 Box(
                     modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(if (selectedEarbud == 1) MaterialTheme.colorScheme.surface else Color.Transparent)
                         .clickable { selectedEarbud = 1 }
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .semantics {
+                            role = Role.Tab
+                            selected = selectedEarbud == 1
+                        }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         "Right",

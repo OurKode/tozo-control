@@ -34,7 +34,11 @@ fun MainNavigation(
                 entry<Main> {
                     MainScreen(
                         onItemClick = { navKey -> backStack.add(navKey) },
-                        onNavigateToSettings = { backStack.add(Settings) },
+                        onNavigateToSettings = {
+                            if (backStack.lastOrNull() != Settings) {
+                                backStack.add(Settings)
+                            }
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
