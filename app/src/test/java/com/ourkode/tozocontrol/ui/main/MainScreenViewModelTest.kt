@@ -118,4 +118,36 @@ class MainScreenViewModelTest {
         assertEquals(NoiseMode.ANC, nextMode(NoiseMode.LEISURE))
         assertEquals(NoiseMode.ANC, nextMode(NoiseMode.REDUCE_WIND))
     }
+
+    @Test
+    fun encodeEqGainByte_clampsAndConvertsTenthsOfDb() {
+        assertEquals((-100).toByte(), com.ourkode.tozocontrol.data.TozoBleManager.encodeEqGainByte(-10.0f))
+        assertEquals(0.toByte(), com.ourkode.tozocontrol.data.TozoBleManager.encodeEqGainByte(0.0f))
+        assertEquals(100.toByte(), com.ourkode.tozocontrol.data.TozoBleManager.encodeEqGainByte(10.0f))
+        assertEquals(35.toByte(), com.ourkode.tozocontrol.data.TozoBleManager.encodeEqGainByte(3.5f))
+        assertEquals((-25).toByte(), com.ourkode.tozocontrol.data.TozoBleManager.encodeEqGainByte(-2.5f))
+
+        // Out-of-range values must clamp to [-10.0, +10.0] dB
+        assertEquals((-100).toByte(), com.ourkode.tozocontrol.data.TozoBleManager.encodeEqGainByte(-15.0f))
+        assertEquals(100.toByte(), com.ourkode.tozocontrol.data.TozoBleManager.encodeEqGainByte(25.0f))
+    }
+
+    @Test
+    fun verifyPacketChecksum_validatesAndRejectsCorruptedPackets() {
+        // Valid empty payload: 10 0c 00 00
+        val emptyPacket = byteArrayOf(0x10, 0x0C, 0x00, 0x00)
+        org.junit.Assert.assertTrue(com.ourkode.tozocontrol.data.TozoBleManager.verifyPacketChecksum(emptyPacket))
+
+        // Valid battery notification: 00 02 02 64 64 c8 (100 + 100 = 200 = 0xC8)
+        val batteryPacket = byteArrayOf(0x00, 0x02, 0x02, 0x64, 0x64, 0xC8.toByte())
+        org.junit.Assert.assertTrue(com.ourkode.tozocontrol.data.TozoBleManager.verifyPacketChecksum(batteryPacket))
+
+        // Corrupted checksum byte
+        val badChecksum = byteArrayOf(0x00, 0x02, 0x02, 0x64, 0x64, 0xC9.toByte())
+        org.junit.Assert.assertFalse(com.ourkode.tozocontrol.data.TozoBleManager.verifyPacketChecksum(badChecksum))
+
+        // Truncated packet
+        val truncated = byteArrayOf(0x00, 0x02, 0x02)
+        org.junit.Assert.assertFalse(com.ourkode.tozocontrol.data.TozoBleManager.verifyPacketChecksum(truncated))
+    }
 }

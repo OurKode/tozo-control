@@ -28,6 +28,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     val isGameMode = bleManager.isGameMode
     val currentNoiseMode = bleManager.currentNoiseMode
     val currentEq = bleManager.currentEq
+    val eqSyncRevision = bleManager.eqSyncRevision
     val touchConfig = bleManager.touchConfig
 
     // Cooldown states to prevent BLE command flooding

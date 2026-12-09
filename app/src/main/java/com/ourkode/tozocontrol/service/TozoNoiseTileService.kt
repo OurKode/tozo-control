@@ -1,6 +1,7 @@
 package com.ourkode.tozocontrol.service
 
 import android.os.Build
+import android.os.SystemClock
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.ourkode.tozocontrol.data.NoiseMode
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 class TozoNoiseTileService : TileService() {
     private var scope: CoroutineScope? = null
     private lateinit var bleManager: TozoBleManager
+    private var lastClickElapsedMs: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -58,6 +60,10 @@ class TozoNoiseTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastClickElapsedMs < 400L) return
+        lastClickElapsedMs = now
+
         val current = bleManager.currentNoiseMode.value
         val next = when (current) {
             NoiseMode.ANC -> NoiseMode.TRANSPARENCY

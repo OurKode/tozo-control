@@ -81,6 +81,23 @@ class TozoBleManager(private val context: Context) {
 
         val DEFAULT_QS = byteArrayOf(0x05, 0x06, 0x07, 0x08, 0x0a, 0x0c, 0x0e, 0x10, 0x12, 0x14)
 
+        fun encodeEqGainByte(gainDb: Float): Byte {
+            val raw = (gainDb.coerceIn(-10.0f, 10.0f) * 10.0f).roundToInt()
+            return (raw and 0xFF).toByte()
+        }
+
+        fun verifyPacketChecksum(data: ByteArray): Boolean {
+            if (data.size < 4) return false
+            val payloadLen = data[2].toInt() and 0xFF
+            val checksumIndex = 3 + payloadLen
+            if (data.size <= checksumIndex) return false
+            var chk = 0
+            for (i in 3 until checksumIndex) {
+                chk = (chk + (data[i].toInt() and 0xFF)) and 0xFF
+            }
+            return (data[checksumIndex].toInt() and 0xFF) == chk
+        }
+
         fun buildPacket(cmdHeader: ByteArray, payload: ByteArray = ByteArray(0)): ByteArray {
             val packet = ByteArray(cmdHeader.size + 1 + payload.size + 1)
             System.arraycopy(cmdHeader, 0, packet, 0, cmdHeader.size)
@@ -115,10 +132,15 @@ class TozoBleManager(private val context: Context) {
 
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter = bluetoothManager?.adapter
+    @Volatile
     private var bluetoothGatt: BluetoothGatt? = null
+    @Volatile
     private var writeChar: BluetoothGattCharacteristic? = null
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var scanTimeoutJob: Job? = null
+    private var bootNoiseJob: Job? = null
+    private var verifyGameJob: Job? = null
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -160,7 +182,11 @@ class TozoBleManager(private val context: Context) {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     }
-                    val devName = device?.name ?: ""
+                    val devName = try {
+                        device?.name ?: ""
+                    } catch (_: SecurityException) {
+                        ""
+                    }
                     if (devName.contains("TOZO", ignoreCase = true) ||
                         devName.contains("AeroSound", ignoreCase = true) ||
                         devName.contains("A3", ignoreCase = true)
@@ -172,22 +198,6 @@ class TozoBleManager(private val context: Context) {
                     }
                 }
             }
-        }
-    }
-
-    init {
-        val filter = IntentFilter().apply {
-            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
-            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(btReceiver, filter, Context.RECEIVER_EXPORTED)
-            } else {
-                context.registerReceiver(btReceiver, filter)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error registering Bluetooth broadcast receiver", e)
         }
     }
 
@@ -234,6 +244,9 @@ class TozoBleManager(private val context: Context) {
     private val _currentEq = MutableStateFlow(savedEqList)
     val currentEq: StateFlow<List<Float>> = _currentEq.asStateFlow()
 
+    private val _eqSyncRevision = MutableStateFlow(0)
+    val eqSyncRevision: StateFlow<Int> = _eqSyncRevision.asStateFlow()
+
     private val savedTouchConfig = TouchConfig(
         leftSingle = TouchAction.fromCode(prefs.getInt("touch_left_single", TouchAction.NONE.code.toInt()).toByte()),
         leftDouble = TouchAction.fromCode(prefs.getInt("touch_left_double", TouchAction.PREV_TRACK.code.toInt()).toByte()),
@@ -247,12 +260,31 @@ class TozoBleManager(private val context: Context) {
     private val _touchConfig = MutableStateFlow(savedTouchConfig)
     val touchConfig: StateFlow<TouchConfig> = _touchConfig.asStateFlow()
 
+    @Volatile
     private var isScanning = false
+
+    init {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(btReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(btReceiver, filter)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error registering Bluetooth broadcast receiver", e)
+        }
+    }
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult?) {
             val device = result?.device ?: return
-            val name = device.name ?: result.scanRecord?.deviceName ?: ""
+            val name = (try { device.name } catch (_: SecurityException) { null })
+                ?: result.scanRecord?.deviceName
+                ?: ""
             val address = device.address
 
             val hasTozoService = result.scanRecord?.serviceUuids?.any {
@@ -268,15 +300,15 @@ class TozoBleManager(private val context: Context) {
                     address.startsWith("E8:07", ignoreCase = true) ||
                     address.startsWith("70:C9", ignoreCase = true)
 
-            // Check manufacturer data (TOZO uses 0xFF with 'WR' or 'WOER' mark)
+            // Check manufacturer data (TOZO uses 0xFF with 4-byte 'WOER' marker)
             var hasTozoManufacturer = false
             val mfgData = result.scanRecord?.bytes
             if (mfgData != null && mfgData.size >= 4) {
-                for (i in 0 until mfgData.size - 2) {
-                    if ((mfgData[i] == 'W'.code.toByte() && mfgData[i + 1] == 'R'.code.toByte()) ||
-                        (i <= mfgData.size - 4 &&
-                         mfgData[i] == 'W'.code.toByte() && mfgData[i + 1] == 'O'.code.toByte() &&
-                         mfgData[i + 2] == 'E'.code.toByte() && mfgData[i + 3] == 'R'.code.toByte())
+                for (i in 0..mfgData.size - 4) {
+                    if (mfgData[i] == 'W'.code.toByte() &&
+                        mfgData[i + 1] == 'O'.code.toByte() &&
+                        mfgData[i + 2] == 'E'.code.toByte() &&
+                        mfgData[i + 3] == 'R'.code.toByte()
                     ) {
                         hasTozoManufacturer = true
                         break
@@ -319,7 +351,8 @@ class TozoBleManager(private val context: Context) {
 
         try {
             scanner.startScan(null, settings, scanCallback)
-            scope.launch {
+            scanTimeoutJob?.cancel()
+            scanTimeoutJob = scope.launch {
                 delay(8000)
                 if (isScanning && !_isConnected.value) {
                     stopScan()
@@ -336,6 +369,8 @@ class TozoBleManager(private val context: Context) {
     }
 
     private fun stopScan() {
+        scanTimeoutJob?.cancel()
+        scanTimeoutJob = null
         if (!isScanning) return
         try {
             bluetoothAdapter?.bluetoothLeScanner?.stopScan(scanCallback)
@@ -445,6 +480,12 @@ class TozoBleManager(private val context: Context) {
 
     fun disconnect() {
         stopScan()
+        telemetryJob?.cancel()
+        telemetryJob = null
+        bootNoiseJob?.cancel()
+        bootNoiseJob = null
+        verifyGameJob?.cancel()
+        verifyGameJob = null
         try {
             bluetoothGatt?.disconnect()
             bluetoothGatt?.close()
@@ -463,6 +504,12 @@ class TozoBleManager(private val context: Context) {
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt?, status: Int, newState: Int) {
+            if (gatt != null && gatt !== bluetoothGatt) {
+                try {
+                    gatt.close()
+                } catch (_: Exception) {}
+                return
+            }
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 Log.w(TAG, "onConnectionStateChange failed status: $status")
                 val wasConnecting = _isConnecting.value
@@ -511,6 +558,7 @@ class TozoBleManager(private val context: Context) {
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt?, status: Int) {
+            if (gatt !== bluetoothGatt) return
             _isConnecting.value = false
             if (status == BluetoothGatt.GATT_SUCCESS && gatt != null) {
                 val service = gatt.getService(SERVICE_UUID)
@@ -597,6 +645,10 @@ class TozoBleManager(private val context: Context) {
 
     private fun parseNotification(data: ByteArray) {
         val hexStr = data.joinToString("") { "%02x".format(it) }
+        if (!verifyPacketChecksum(data)) {
+            Log.w(TAG, "Dropped packet with invalid checksum: $hexStr")
+            return
+        }
         Log.w(TAG, "RECV Earbud Notification: $hexStr")
 
         // 1. Battery: 00 02 02 [L] [R] [CHK] or 20 0e 02 [L] [R] [CHK] (Autonomous event)
@@ -674,6 +726,8 @@ class TozoBleManager(private val context: Context) {
                 list.add(valDb)
             }
             _currentEq.value = list
+            prefs.edit().putString("last_eq_gains", list.joinToString(",")).apply()
+            _eqSyncRevision.value += 1
         }
         // 6. Touch Configuration: 00 03 0a [5B Left] [5B Right] [chk]
         else if (hexStr.startsWith("00030a") && data.size >= 13) {
@@ -776,7 +830,8 @@ class TozoBleManager(private val context: Context) {
 
         val hexCmd = if (enable) "1006010101" else "1006010000"
         sendHex(hexCmd, "Game Mode ${if (enable) "ON" else "OFF"}")
-        scope.launch {
+        verifyGameJob?.cancel()
+        verifyGameJob = scope.launch {
             delay(500)
             sendHex("00060000", "Verify Game Mode")
         }
@@ -795,7 +850,8 @@ class TozoBleManager(private val context: Context) {
         // 1. Send active DSP noise cancellation mode switch
         sendHex(mode.hexCmd, "Mode ${mode.label}")
         // 2. Persist to earbud NVRAM for boot-up / reconnect memory (isRememberType: CA0D)
-        scope.launch {
+        bootNoiseJob?.cancel()
+        bootNoiseJob = scope.launch {
             delay(120)
             sendHex(mode.bootHexCmd, "Persist Boot Mode ${mode.label}")
         }
@@ -803,11 +859,11 @@ class TozoBleManager(private val context: Context) {
 
     fun setEqGains(gainsDb: List<Float>) {
         if (!_isConnected.value || writeChar == null) return
-        prefs.edit().putString("last_eq_gains", gainsDb.joinToString(",")).apply()
+        val clamped = List(10) { i -> gainsDb.getOrElse(i) { 0.0f }.coerceIn(-10.0f, 10.0f) }
+        prefs.edit().putString("last_eq_gains", clamped.joinToString(",")).apply()
         val gainBytes = ByteArray(10)
         for (i in 0 until 10) {
-            val raw = (gainsDb.getOrElse(i) { 0.0f } * 10).roundToInt()
-            gainBytes[i] = (raw and 0xFF).toByte()
+            gainBytes[i] = encodeEqGainByte(clamped[i])
         }
 
         val payload = ByteArray(21)
@@ -827,7 +883,7 @@ class TozoBleManager(private val context: Context) {
         System.arraycopy(payload, 0, fullPacket, 3, 21)
         fullPacket[23] = chk.toByte()
 
-        _currentEq.value = gainsDb
+        _currentEq.value = clamped
         val hexStr = fullPacket.joinToString("") { "%02x".format(it) }
         sendHex(hexStr, "Apply 10-Band EQ")
     }
