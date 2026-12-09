@@ -8,7 +8,7 @@ plugins {
 // Formula: versionCode = MAJOR * 10000 + MINOR * 100 + PATCH
 val versionMajor = 1
 val versionMinor = 5
-val versionPatch = 0
+val versionPatch = 1
 
 android {
     namespace = "com.ourkode.tozocontrol"
@@ -26,7 +26,6 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

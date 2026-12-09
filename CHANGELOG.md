@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-09
+
+### Fixed
+- Guarded `TozoBleManager` `init` registration ordering, `BluetoothDevice.name` `SecurityException` paths on Android 12+, stale GATT callbacks, and coroutine job cancellation on `disconnect()`.
+- Added NVRAM/verify job cancellation in `TozoBleManager` and hardware cooldown guards (400 ms / 450 ms) in `TozoNoiseTileService` and `TozoGameModeTileService`.
+- Fixed `InteractiveGraphicEq` drag state (`rememberUpdatedState`), prevented offline launch from overwriting saved `active_preset`, clamped `setEqGains` to `[-10.0, +10.0]` dB, and added `ON_RESUME` BLE permission check.
+- Replaced hardcoded `v1.4.0` string in `SettingsScreen` with dynamic `PackageManager` version lookup and prevented duplicate `Settings` pushes on the Navigation 3 backstack.
+
+### Changed
+- Moved `InteractiveGraphicEq` spring animation reads to Canvas draw phase with reusable coordinate buffers and debounced `SharedPreferences` writes during EQ drag.
+- Unified `SettingsScreen` and `AppPreferencesRepository` labels to concise English.
+- Added accessibility semantics (`Role.Button`, `Role.Tab`, `Role.RadioButton`, and `contentDescription`) and 48dp minimum touch targets on `EqualizerPanel` and `TouchControlsPanel` controls.
+- Synced `SystemBarStyle` in `MainActivity` with the active theme mode and aligned `DESIGN.md` color tokens with `Color.kt`.
+
+### Security
+- Hardened `TozoBleManager` with `RECEIVER_NOT_EXPORTED`, 4-byte `WOER` BLE scan marker, and incoming packet checksum validation.
+- Set `allowBackup="false"` in `AndroidManifest.xml`, narrowed R8 rules with `Log` stripping in release builds, and removed default debug signing from `release` buildType.
+
+### Removed
+- Removed GitHub Actions CI/CD workflow (`.github/workflows/build.yml`).
+- Removed unused `DataRepository.kt` template and unreferenced `res/xml` backup rule templates.
+
 ## [1.5.0] - 2026-10-25
 ### Added
 - Curated 6 Professional Audiophile EQ Curves replacing 20 generic factory genre presets:

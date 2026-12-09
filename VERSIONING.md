@@ -58,6 +58,7 @@ defaultConfig {
 | `1.3.0` | 1 | 3 | 0 | `10300` | Minor: 20 authentic TOZO hardware DSP equalizer presets suite |
 | `1.4.0` | 1 | 4 | 0 | `10400` | Minor: Quick Settings Tiles (ANC cycling & Low Latency), singleton BLE link |
 | `1.5.0` | 1 | 5 | 0 | `10500` | Minor: Material 3 Settings, 6 audiophile curves, live BT sync & auto-reconnect |
+| `1.5.1` | 1 | 5 | 1 | `10501` | Patch: BLE/EQ stability, accessibility, English UI, performance & security hardening |
 | `2.0.0` | 2 | 0 | 0 | `20000` | Major: Architectural rewrite or `minSdk` bump |
 
 ---
@@ -115,11 +116,10 @@ When cutting a new release:
    ./gradlew testDebugUnitTest
    ./gradlew assembleRelease
    ```
-4. Commit and tag:
+4. Commit and tag locally:
    ```bash
    git add app/build.gradle.kts CHANGELOG.md
-   git commit -m "chore(release): bump version to 1.1.0"
-   git tag -a v1.1.0 -m "Release v1.1.0"
-   git push origin main --tags
+   git commit -m "chore(release): bump version to v1.5.1"
+   git tag -a v1.5.1 -m "Release v1.5.1"
    ```
-5. GitHub Actions will automatically detect the `v*` tag, build the optimized release APK, and publish it to GitHub Releases.
+5. Build the release APK locally (`./gradlew assembleRelease`) with your local signing keystore configured.

@@ -15,11 +15,12 @@ An open-source Android companion app for TOZO AeroSound 3 wireless earbuds. Comm
 ## Capabilities
 
 - Hardware telemetry: Reads left and right earbud battery levels, firmware revision, active noise cancellation state, and current 10-band DSP curve upon connection.
-- 10-Band studio equalizer: Adjust gain (-10.0 dB to +10.0 dB) across 10 bands with tactile faders and haptic feedback. Includes presets (Flat, Bass Boost, Treble Boost, Vocal Focus, Acoustic) and custom curve persistence.
+- 10-Band studio equalizer: Adjust gain (-10.0 dB to +10.0 dB) across 10 bands with tactile faders and haptic feedback. Includes 6 curated audiophile curves (`Reference Flat`, `Harman Target`, `Diffuse Field`, `Vocal Clarity`, `Warm Punch`, `Custom`) and custom curve persistence.
 - Noise isolation profiles: Switch between Active Noise Cancellation (ANC), Transparency, Leisure, Wind Reduction, and Normal modes.
+- Quick Settings Tiles: Toggle Low Latency Game Mode and cycle Noise Control profiles directly from the Android notification shade.
 - Low-latency mode: Toggles the 45 ms synchronous transmission buffer for gaming and video playback.
-- Adaptive interface: Automatically reflows between a thumb-friendly tabbed layout on phones and a 2-column studio console on tablets and landscape screens. Supports dark and light themes.
-- Lightweight footprint: Optimized release APK under 1.1 MB via R8 full-mode bytecode and resource shrinking.
+- Adaptive interface & Material 3 customization: Automatically reflows between a thumb-friendly tabbed layout on phones and a 2-column studio console on tablets and landscape screens. Supports Light, Studio Dark, Pure AMOLED, Dynamic Color, 5 curated palettes, and haptic feedback controls.
+- Lightweight footprint: Optimized release APK (~1.16 MB / < 1.5 MB) via R8 full-mode bytecode and resource shrinking.
 - Command rate limiting: Cooldown buffers prevent packet congestion and DSP register freeze during rapid toggling.
 
 ---
@@ -71,7 +72,7 @@ Communication with TOZO earbuds occurs over standard Bluetooth Low Energy GATT c
 
 ### Equalizer 24-Byte Payload Anatomy
 
-When applying a custom EQ curve or preset, a 24-byte packet is constructed and sent to characteristic `0003`:
+When applying a custom EQ curve or preset, a 24-byte packet is constructed and sent to TX characteristic `0xB611`:
 
 ```
 [0x10] [0x0B] [0x15] [10 Gain Bytes] [10 Q-Factor Bytes] [0x01] [Checksum]
@@ -81,7 +82,7 @@ When applying a custom EQ curve or preset, a 24-byte packet is constructed and s
 2. Gain Array (10 bytes): Frequencies: 31 Hz, 62 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz.
    - Formula: `raw = round(gain_dB * 10)`
    - Range: `-10.0 dB` (`0x9C` / `-100`) to `+10.0 dB` (`0x64` / `+100`).
-3. Q-Factor Array (10 bytes): Default filter widths: `[0x05, 0x06, 0x07, 0x08, 0x0A, 0x0C, 0x0E, 0x00, 0x00, 0x00]`.
+3. Q-Factor Array (10 bytes): Default filter widths: `[0x05, 0x06, 0x07, 0x08, 0x0A, 0x0C, 0x0E, 0x10, 0x12, 0x14]`.
 4. Tail: Fixed byte `0x01`.
 5. Checksum (1 byte): Sum of all 21 payload bytes modulo 256 (`sum(payload) % 256`).
 
@@ -92,19 +93,20 @@ When applying a custom EQ curve or preset, a 24-byte packet is constructed and s
 ### Prerequisites
 - JDK 21 or higher
 - Android SDK with Platform 36 (Android 15) and Build-Tools `36.0.0`
-- Gradle 8.12+ (or use the included `./gradlew` wrapper)
+- Gradle 9.x (or use the included `./gradlew` wrapper)
 
 ### Run Unit Tests
 ```bash
 ./gradlew testDebugUnitTest
 ```
 
-### Build Optimized Release APK (1.02 MB)
+### Build Optimized Release APK (~1.16 MB)
 ```bash
 ./gradlew assembleRelease
 ```
 The output APK is generated at:
-`app/build/outputs/apk/release/TOZO-Control-v1.1.0-AeroSound3-release.apk`
+`app/build/outputs/apk/release/TOZO-Control-v1.5.1-AeroSound3-release.apk`
+*(Note: release signing is supplied locally and is not hardcoded to a debug keystore.)*
 
 ### Build Debug APK
 ```bash
@@ -115,7 +117,7 @@ The output APK is generated at:
 
 ### Install to Device via ADB
 ```bash
-adb install -r app/build/outputs/apk/release/TOZO-Control-v1.1.0-AeroSound3-release.apk
+adb install -r app/build/outputs/apk/release/TOZO-Control-v1.5.1-AeroSound3-release.apk
 ```
 
 ---
