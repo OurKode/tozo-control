@@ -33,7 +33,6 @@ Everything is one-way:
 | `NavigationKeys.kt` | `@Serializable data object Main : NavKey` and `Settings`. Add new destinations here. |
 | `data/TozoBleManager.kt` | The hardware layer. Singleton via `getInstance(context)`. Owns the GATT connection, scan, packet framing, command queue, and every device `StateFlow`. |
 | `data/AppPreferencesRepository.kt` | Singleton over SharedPreferences (`tozo_prefs`). Exposes `settings: StateFlow<AppSettings>`; setters update prefs *and* the flow. Handles migration from the old `dark_mode` boolean. |
-| `data/DataRepository.kt` | **Dead template code.** Nothing uses it; do not extend or copy it. |
 | `ui/main/MainScreen.kt` | The controls + EQ surface. Also holds the top-level `PRESET_MAP` / `PRESET_NAMES` EQ preset tables and the `active_preset` / custom-gain persistence. |
 | `ui/main/MainScreenViewModel.kt` | Thin adapter over `TozoBleManager`: re-exports its flows as properties and enforces per-control cooldowns. |
 | `ui/settings/SettingsScreen.kt` | Theme, palette, dynamic colour, haptics. Stateless: values in, callbacks out. |

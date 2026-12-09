@@ -10,25 +10,38 @@
   - Honors user system personalization while maintaining high-contrast audio indicators.
 - **Utilitarian Editorial Fallback (Pre-Android 12 or Manual Preference)**:
   - **Light (Warm Editorial)**:
-    - Background / Canvas: `#FBF9F5` (Warm Canvas)
+    - Background / Canvas: `#FBFBFA` (Warm Canvas)
     - Surface / Cards: `#FFFFFF` (Warm White)
-    - Surface Subtle: `#F4F0E8`
-    - Outline / Borders: `#E2DDD3`
-    - Text Primary: `#1C1917` (Stone 900)
-    - Text Secondary: `#78716C` (Stone 500)
-    - Accent: `#2563EB` (Pastel Blue)
+    - Surface Subtle: `#F7F6F3`
+    - Outline / Borders: `#EAEAEA`
+    - Text Primary: `#111111` (Off-Black / Charcoal)
+    - Text Secondary: `#787774` (Muted Gray)
+    - Text Faint: `#A8A29E` (Faint Stone)
+    - Accent: `#2563EB` (Blue)
   - **Dark (Studio Dark)**:
-    - Background / Canvas: `#0E0F12` (Studio Deep)
-    - Surface / Cards: `#16181D` (Studio Charcoal)
-    - Surface Subtle: `#1E222A`
-    - Outline / Borders: `#2D323E`
-    - Text Primary: `#F3F4F6` (Gray 100)
-    - Text Secondary: `#9CA3AF` (Gray 400)
-    - Accent: `#60A5FA` (Blue 400)
+    - Background / Canvas: `#111113` (Studio Charcoal)
+    - Surface / Cards: `#19191C` (Flat Card)
+    - Surface Subtle: `#222226`
+    - Outline / Borders: `#2A2A30`
+    - Text Primary: `#F4F4F2` (Warm Bone)
+    - Text Secondary: `#8E8D8A` (Muted Gray)
+    - Text Faint: `#55555C`
+    - Accent: `#3B82F6` (Blue)
+  - **Pure AMOLED**:
+    - Background / Canvas: `#000000` (0-nit Black)
+    - Surface / Cards: `#0A0A0C`
+    - Surface Subtle: `#141417`
+    - Outline / Borders: `#242429`
+  - **Spot Pastels (Semantic Accents Only)**:
+    - Pale Red: `#FDEBEC` (Text: `#9F2F2D`)
+    - Pale Blue: `#E1F3FE` (Text: `#1F6C9F`)
+    - Pale Green: `#EDF3EC` (Text: `#346538`)
+    - Pale Yellow: `#FBF3DB` (Text: `#956400`)
   - **Telemetry Status Colors**:
-    - Linked: `#22C55E` (Emerald Green)
+    - Linked: `#10B981` (Emerald Green)
     - Syncing / Pending: `#F59E0B` (Amber)
-    - Disconnected: `#6B7280` (Muted Slate)
+    - Error / Disabled: `#EF4444` (Red)
+    - Disconnected: `#9CA3AF` (Muted Slate)
 
 ## 3. Typography
 - **Primary Font**: Clean System Sans-Serif (Google Sans / Roboto) for all UI hierarchy, headings, and labels.
