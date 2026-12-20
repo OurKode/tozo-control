@@ -53,6 +53,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         bleManager.queryDeviceTelemetry()
     }
 
+    fun setSimulationEnabled(enabled: Boolean) {
+        bleManager.setSimulationEnabled(enabled)
+    }
+
     fun disconnect() {
         bleManager.disconnect()
     }
@@ -102,12 +106,6 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun resetEq() {
         viewModelScope.launch {
             bleManager.resetEq()
-        }
-    }
-
-    fun powerOff() {
-        viewModelScope.launch {
-            bleManager.powerOff()
         }
     }
 

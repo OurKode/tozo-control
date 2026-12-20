@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
             val isDark = when (settings.themeMode) {
                 AppThemeMode.SYSTEM -> isSystemDark
                 AppThemeMode.LIGHT -> false
-                AppThemeMode.DARK, AppThemeMode.AMOLED -> true
+                AppThemeMode.DARK -> true
             }
             LaunchedEffect(isDark) {
                 val barStyle = if (isDark) {
@@ -44,9 +44,9 @@ class MainActivity : ComponentActivity() {
 
             TOZOControlTheme(
                 themeMode = settings.themeMode,
-                palette = settings.palette,
-                dynamicColor = settings.dynamicColor,
-                hapticEnabled = settings.hapticEnabled
+                amoledEnabled = settings.amoledEnabled,
+                hapticEnabled = settings.hapticEnabled,
+                focusModeEnabled = settings.focusModeEnabled
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -55,9 +55,10 @@ class MainActivity : ComponentActivity() {
                     MainNavigation(
                         appSettings = settings,
                         onThemeModeChange = { prefsRepo.setThemeMode(it) },
-                        onDynamicColorChange = { prefsRepo.setDynamicColor(it) },
-                        onPaletteChange = { prefsRepo.setPalette(it) },
-                        onHapticChange = { prefsRepo.setHapticEnabled(it) }
+                        onAmoledChange = { prefsRepo.setAmoledEnabled(it) },
+                        onHapticChange = { prefsRepo.setHapticEnabled(it) },
+                        onFocusModeChange = { prefsRepo.setFocusModeEnabled(it) },
+                        onSimulationChange = { prefsRepo.setDebugSimulationEnabled(it) }
                     )
                 }
             }
