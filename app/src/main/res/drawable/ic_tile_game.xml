@@ -1,9 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Waybill stroke-grid gamepad: squared body, D-pad, and two action buttons. -->
+    <path
+        android:pathData="M5,7h14v10h-14z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter"
+        android:fillColor="@android:color/transparent" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M21,6H3c-1.1,0 -2,0.9 -2,2v8c0,1.1 0.9,2 2,2h18c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2zm-10,7H8v3H6v-3H3v-2h3V8h2v3h3v2zm4.5,2c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5zm4,-3c-0.83,0 -1.5,-0.67 -1.5,-1.5S18.67,9 19.5,9s1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5z"/>
+        android:pathData="M8,10h2v2h2v2h-2v2h-2v-2h-2v-2h2z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14.5,10h2v2h-2z M16,13h2v2h-2z" />
 </vector>

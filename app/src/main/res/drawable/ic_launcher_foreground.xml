@@ -4,26 +4,15 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimalist Typographic TOZO Wordmark (Centered in 108dp canvas, safe for all launcher masks) -->
-    <!-- Letter T -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M25,45h12.5v3.4h-4.55v14.6h-3.4v-14.6h-4.55z" />
-
-    <!-- Letter O (First) -->
+    <!-- Original Dispatch Waybill console mark: squared frame, three EQ bars, stamp-red raster. -->
     <path
         android:fillColor="#FFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M45.2,45h2.5c3,0 5.5,2.5 5.5,5.5v7c0,3 -2.5,5.5 -5.5,5.5h-2.5c-3,0 -5.5,-2.5 -5.5,-5.5v-7c0,-3 2.5,-5.5 5.5,-5.5z M45.2,48.4h2.5c1.2,0 2.1,0.9 2.1,2.1v7c0,1.2 -0.9,2.1 -2.1,2.1h-2.5c-1.2,0 -2.1,-0.9 -2.1,-2.1v-7c0,-1.2 0.9,-2.1 2.1,-2.1z" />
-
-    <!-- Letter Z -->
+        android:pathData="M32,32h44v44h-44z M36.5,36.5v35h35v-35z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M55.4,45h12v3.4L59.6,59.6H67.4v3.4H55.4v-3.4L63.2,48.4H55.4z" />
-
-    <!-- Letter O (Second) -->
+        android:pathData="M42,52h5v15.5h-5z M51.5,41h5v26.5h-5z M61,47h5v20.5h-5z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M75.1,45h2.5c3,0 5.5,2.5 5.5,5.5v7c0,3 -2.5,5.5 -5.5,5.5h-2.5c-3,0 -5.5,-2.5 -5.5,-5.5v-7c0,-3 2.5,-5.5 5.5,-5.5z M75.1,48.4h2.5c1.2,0 2.1,0.9 2.1,2.1v7c0,1.2 -0.9,2.1 -2.1,2.1h-2.5c-1.2,0 -2.1,-0.9 -2.1,-2.1v-7c0,-1.2 0.9,-2.1 2.1,-2.1z" />
+        android:fillColor="#D6331F"
+        android:pathData="M61,37h7v7h-7z" />
 </vector>

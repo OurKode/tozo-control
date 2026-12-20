@@ -1,61 +1,192 @@
 package com.ourkode.tozocontrol.theme
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 // ============================================================
-// Protocol: Premium Utilitarian Minimalism & Editorial Palette
+// Dispatch Waybill — thermal courier waybill palette
+// Paper ground, carbon ink, stamp red, routing blue.
 // ============================================================
 
-// Warm Monochrome (Light - Primary Editorial Canvas)
-val WarmCanvas = Color(0xFFFBFBFA)         // Warm Bone / Off-White background
-val WarmSurface = Color(0xFFFFFFFF)        // Pure White card surface
-val WarmSurfaceSubtle = Color(0xFFF7F6F3)  // Bone-tinted nested container
-val WarmBorder = Color(0xFFEAEAEA)         // Structural 1px divider
-val WarmTextPrimary = Color(0xFF111111)    // Off-black / charcoal body
-val WarmTextSecondary = Color(0xFF787774)  // Muted documentation gray
-val WarmTextFaint = Color(0xFFA8A29E)      // Faint metadata stone
+@Immutable
+data class WaybillColors(
+    val paper: Color,
+    val paperTint: Color,
+    val ink: Color,
+    val muted: Color,
+    val rule: Color,
+    val hairline: Color,
+    val red: Color,
+    val onRed: Color,
+    val redText: Color,
+    val blue: Color,
+    val onBlue: Color,
+    val green: Color,
+    val amber: Color,
+    val error: Color,
+    val offline: Color
+)
 
-// Warm Monochrome (Dark - Studio Dark Mode)
-val DarkCanvas = Color(0xFF111113)         // Charcoal / off-black background
-val DarkSurface = Color(0xFF19191C)        // Flat card surface
-val DarkSurfaceSubtle = Color(0xFF222226)  // Nested container surface
-val DarkBorder = Color(0xFF2A2A30)         // Hairline 1px border
-val DarkTextPrimary = Color(0xFFF4F4F2)    // Warm bone white text
-val DarkTextSecondary = Color(0xFF8E8D8A)  // Muted gray text
-val DarkTextFaint = Color(0xFF55555C)      // Faint metadata text
+val PaperWaybill = WaybillColors(
+    paper = Color(0xFFEFEEE8),
+    paperTint = Color(0xFFE4E2D9),
+    ink = Color(0xFF141513),
+    muted = Color(0xFF55584F),
+    rule = Color(0xFF141513),
+    hairline = Color(0xFFBCBAB2),
+    red = Color(0xFFD6331F),
+    onRed = Color(0xFFFFFFFF),
+    redText = Color(0xFFB32612),
+    blue = Color(0xFF2B4FD8),
+    onBlue = Color(0xFFFFFFFF),
+    green = Color(0xFF0E7A4B),
+    amber = Color(0xFF8A5A00),
+    error = Color(0xFFB32612),
+    offline = Color(0xFF5F625B)
+)
 
-// Spot Pastels (Light - Semantic Accents Only)
-val PastelRedBg = Color(0xFFFDEBEC)
-val PastelRedText = Color(0xFF9F2F2D)
+val CarbonWaybill = WaybillColors(
+    paper = Color(0xFF16181A),
+    paperTint = Color(0xFF1F2222),
+    ink = Color(0xFFE8E6DE),
+    muted = Color(0xFFA6A79F),
+    rule = Color(0xFFD8D6CE),
+    hairline = Color(0xFF343736),
+    red = Color(0xFFD6331F),
+    onRed = Color(0xFFFFFFFF),
+    redText = Color(0xFFFF7A66),
+    blue = Color(0xFF8CA6FF),
+    onBlue = Color(0xFF10193C),
+    green = Color(0xFF4CC38A),
+    amber = Color(0xFFF2A93B),
+    error = Color(0xFFFF6B5E),
+    offline = Color(0xFF9B9C95)
+)
 
-val PastelBlueBg = Color(0xFFE1F3FE)
-val PastelBlueText = Color(0xFF1F6C9F)
+val AmoledWaybill = CarbonWaybill.copy(
+    paper = Color(0xFF000000),
+    paperTint = Color(0xFF0D0E0E),
+    hairline = Color(0xFF242625),
+    rule = Color(0xFFE8E6DE)
+)
 
-val PastelGreenBg = Color(0xFFEDF3EC)
-val PastelGreenText = Color(0xFF346538)
+// ============================================================
+// Material 3 color roles, mapped onto the waybill palette
+// ============================================================
 
-val PastelYellowBg = Color(0xFFFBF3DB)
-val PastelYellowText = Color(0xFF956400)
+val PaperColorScheme: ColorScheme = lightColorScheme(
+    primary = PaperWaybill.ink,
+    onPrimary = PaperWaybill.paper,
+    primaryContainer = PaperWaybill.paperTint,
+    onPrimaryContainer = PaperWaybill.ink,
+    secondary = PaperWaybill.blue,
+    onSecondary = PaperWaybill.onBlue,
+    secondaryContainer = Color(0xFFDDE3FB),
+    onSecondaryContainer = Color(0xFF1B2F86),
+    tertiary = PaperWaybill.redText,
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF5DCD7),
+    onTertiaryContainer = Color(0xFF6B1308),
+    background = PaperWaybill.paper,
+    onBackground = PaperWaybill.ink,
+    surface = PaperWaybill.paper,
+    onSurface = PaperWaybill.ink,
+    surfaceVariant = PaperWaybill.paperTint,
+    onSurfaceVariant = PaperWaybill.muted,
+    surfaceTint = PaperWaybill.paper,
+    inverseSurface = PaperWaybill.ink,
+    inverseOnSurface = PaperWaybill.paper,
+    error = PaperWaybill.error,
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF5DCD7),
+    onErrorContainer = Color(0xFF6B1308),
+    outline = Color(0xFF5E6159),
+    outlineVariant = PaperWaybill.hairline,
+    surfaceBright = PaperWaybill.paper,
+    surfaceDim = PaperWaybill.paperTint,
+    surfaceContainerLowest = PaperWaybill.paper,
+    surfaceContainerLow = PaperWaybill.paper,
+    surfaceContainer = PaperWaybill.paper,
+    surfaceContainerHigh = PaperWaybill.paperTint,
+    surfaceContainerHighest = PaperWaybill.paperTint,
+    scrim = PaperWaybill.ink
+)
 
-// Spot Pastels (Dark - Semantic Accents Only)
-val PastelRedBgDark = Color(0xFF2E1A1B)
-val PastelRedTextDark = Color(0xFFF08886)
+val CarbonColorScheme: ColorScheme = darkColorScheme(
+    primary = CarbonWaybill.ink,
+    onPrimary = CarbonWaybill.paper,
+    primaryContainer = CarbonWaybill.paperTint,
+    onPrimaryContainer = CarbonWaybill.ink,
+    secondary = CarbonWaybill.blue,
+    onSecondary = CarbonWaybill.onBlue,
+    secondaryContainer = Color(0xFF1E2A52),
+    onSecondaryContainer = Color(0xFFC9D5FF),
+    tertiary = CarbonWaybill.redText,
+    onTertiary = Color(0xFF3A0E07),
+    tertiaryContainer = Color(0xFF4E1A11),
+    onTertiaryContainer = Color(0xFFFFD5CD),
+    background = CarbonWaybill.paper,
+    onBackground = CarbonWaybill.ink,
+    surface = CarbonWaybill.paper,
+    onSurface = CarbonWaybill.ink,
+    surfaceVariant = CarbonWaybill.paperTint,
+    onSurfaceVariant = CarbonWaybill.muted,
+    surfaceTint = CarbonWaybill.paper,
+    inverseSurface = CarbonWaybill.ink,
+    inverseOnSurface = CarbonWaybill.paper,
+    error = CarbonWaybill.error,
+    onError = Color(0xFF3A0B06),
+    errorContainer = Color(0xFF4E1A11),
+    onErrorContainer = Color(0xFFFFD5CD),
+    outline = Color(0xFF8B8D86),
+    outlineVariant = CarbonWaybill.hairline,
+    surfaceBright = CarbonWaybill.paperTint,
+    surfaceDim = CarbonWaybill.paper,
+    surfaceContainerLowest = CarbonWaybill.paper,
+    surfaceContainerLow = CarbonWaybill.paper,
+    surfaceContainer = CarbonWaybill.paper,
+    surfaceContainerHigh = CarbonWaybill.paperTint,
+    surfaceContainerHighest = CarbonWaybill.paperTint,
+    scrim = Color(0xFF000000)
+)
 
-val PastelBlueBgDark = Color(0xFF192533)
-val PastelBlueTextDark = Color(0xFF82B8E6)
+val AmoledColorScheme: ColorScheme = CarbonColorScheme.copy(
+    primary = AmoledWaybill.ink,
+    onPrimary = AmoledWaybill.paper,
+    primaryContainer = AmoledWaybill.paperTint,
+    onPrimaryContainer = AmoledWaybill.ink,
+    background = AmoledWaybill.paper,
+    onBackground = AmoledWaybill.ink,
+    surface = AmoledWaybill.paper,
+    onSurface = AmoledWaybill.ink,
+    surfaceVariant = AmoledWaybill.paperTint,
+    onSurfaceVariant = AmoledWaybill.muted,
+    surfaceTint = AmoledWaybill.paper,
+    inverseSurface = AmoledWaybill.ink,
+    inverseOnSurface = AmoledWaybill.paper,
+    outline = Color(0xFF8B8D86),
+    outlineVariant = AmoledWaybill.hairline,
+    surfaceBright = AmoledWaybill.paperTint,
+    surfaceDim = AmoledWaybill.paper,
+    surfaceContainerLowest = AmoledWaybill.paper,
+    surfaceContainerLow = AmoledWaybill.paper,
+    surfaceContainer = AmoledWaybill.paper,
+    surfaceContainerHigh = AmoledWaybill.paperTint,
+    surfaceContainerHighest = AmoledWaybill.paperTint
+)
 
-val PastelGreenBgDark = Color(0xFF1B2B20)
-val PastelGreenTextDark = Color(0xFF7ECE87)
-
-val PastelYellowBgDark = Color(0xFF2B2515)
-val PastelYellowTextDark = Color(0xFFE0C170)
-
-// Semantic State & Audio Utility Tokens
-val StatusGreen = Color(0xFF10B981)
-val StatusAmber = Color(0xFFF59E0B)
-val StatusRed = Color(0xFFEF4444)
-val StatusMuted = Color(0xFF9CA3AF)
-
-val AccentBlueLight = Color(0xFF2563EB)
-val AccentBlueDark = Color(0xFF3B82F6)
-
+// Pure black AMOLED variant for any dark scheme
+fun ColorScheme.toAmoled(): ColorScheme = this.copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceVariant = Color(0xFF0D0E0E),
+    outlineVariant = Color(0xFF242625),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF000000),
+    surfaceContainer = Color(0xFF000000),
+    surfaceContainerHigh = Color(0xFF0D0E0E),
+    surfaceContainerHighest = Color(0xFF0D0E0E)
+)
