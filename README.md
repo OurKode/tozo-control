@@ -12,6 +12,28 @@ An open-source Android companion app for TOZO AeroSound 3 wireless earbuds. Comm
 
 ---
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><a href="docs/screenshots/controls-light.png"><img src="docs/screenshots/controls-light.png" width="220" alt="Controls screen in light theme"></a><br><sub>Controls · Light</sub></td>
+    <td align="center"><a href="docs/screenshots/equalizer-light.png"><img src="docs/screenshots/equalizer-light.png" width="220" alt="Equalizer screen in light theme"></a><br><sub>Equalizer · Light</sub></td>
+    <td align="center"><a href="docs/screenshots/settings-light.png"><img src="docs/screenshots/settings-light.png" width="220" alt="Settings screen in light theme"></a><br><sub>Settings · Light</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/controls-dark.png"><img src="docs/screenshots/controls-dark.png" width="220" alt="Controls screen in dark theme"></a><br><sub>Controls · Dark</sub></td>
+    <td align="center"><a href="docs/screenshots/controls-amoled.png"><img src="docs/screenshots/controls-amoled.png" width="220" alt="Controls screen in AMOLED theme"></a><br><sub>Controls · AMOLED</sub></td>
+    <td align="center"><a href="docs/screenshots/settings-dark.png"><img src="docs/screenshots/settings-dark.png" width="220" alt="Settings screen in dark theme"></a><br><sub>Settings · Dark</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="docs/screenshots/workspace-wide-light.png"><img src="docs/screenshots/workspace-wide-light.png" width="760" alt="Wide two-column Controls and Equalizer workspace"></a>
+  <br><sub>Wide workspace · Controls + Equalizer</sub>
+</p>
+
+---
+
 ## Capabilities
 
 - Hardware telemetry: Reads left and right earbud battery levels, firmware revision, active noise cancellation state, and current 10-band DSP curve upon connection.
@@ -19,8 +41,8 @@ An open-source Android companion app for TOZO AeroSound 3 wireless earbuds. Comm
 - Noise isolation profiles: Switch between Active Noise Cancellation (ANC), Transparency, Leisure, Wind Reduction, and Normal modes.
 - Quick Settings Tiles: Toggle Low Latency Game Mode and cycle Noise Control profiles directly from the Android notification shade.
 - Low-latency mode: Toggles the 45 ms synchronous transmission buffer for gaming and video playback.
-- Adaptive interface & Material 3 customization: Automatically reflows between a thumb-friendly tabbed layout on phones and a 2-column studio console on tablets and landscape screens. Supports Light, Studio Dark, Pure AMOLED, Dynamic Color, 5 curated palettes, and haptic feedback controls.
-- Lightweight footprint: Optimized release APK (~1.16 MB / < 1.5 MB) via R8 full-mode bytecode and resource shrinking.
+- Dispatch Waybill interface: Edge-to-edge ruled layout with a fixed waybill telemetry strip, bottom navigation on phones, and a navigation rail plus two-column Controls/Equalizer workspace on tablets and landscape screens. Supports System/Light/Dark themes, AMOLED true black, an opt-in Focus Mode that hides telemetry, previews, and helper captions for a quieter function-first UI, and haptic feedback controls.
+- Lightweight footprint: Optimized release APK (~1.1 MB / < 1.5 MB) via R8 full-mode bytecode and resource shrinking.
 - Command rate limiting: Cooldown buffers prevent packet congestion and DSP register freeze during rapid toggling.
 
 ---
@@ -66,7 +88,6 @@ Communication with TOZO earbuds occurs over standard Bluetooth Low Energy GATT c
 | Leisure Mode | `1008010101` | Soft ambient cut |
 | Set Touch Controls | `10030a [5B L] [5B R] [chk]` | Remap tap, double, triple, long press |
 | Reset DSP Equalizer | `100c0000` | Reverts DSP hardware EQ registers |
-| Power Off Earbuds | `1010010000` | Direct power-down command |
 
 ---
 
@@ -100,24 +121,25 @@ When applying a custom EQ curve or preset, a 24-byte packet is constructed and s
 ./gradlew testDebugUnitTest
 ```
 
-### Build Optimized Release APK (~1.16 MB)
+### Build Optimized Release APK (~1.1 MB)
 ```bash
 ./gradlew assembleRelease
 ```
 The output APK is generated at:
-`app/build/outputs/apk/release/TOZO-Control-v1.5.1-AeroSound3-release.apk`
-*(Note: release signing is supplied locally and is not hardcoded to a debug keystore.)*
+`app/build/outputs/apk/release/TOZO-Control-v1.6.0-AeroSound3-release.apk`
+*(Note: release signing is supplied locally and is not hardcoded to a debug keystore. Release builds exclude the debug simulator code and the Settings → DEBUG section.)*
 
 ### Build Debug APK
 ```bash
 ./gradlew assembleDebug
 ```
 The output APK is generated at:
-`app/build/outputs/apk/debug/app-debug.apk`
+`app/build/outputs/apk/debug/TOZO-Control-v1.6.0-AeroSound3-debug.apk`
+Debug builds add **Settings → DEBUG → SIMULATE EARBUD**, which fakes a linked AeroSound 3 for UI and workflow testing without Bluetooth hardware. Toggle it off to return to real BLE.
 
 ### Install to Device via ADB
 ```bash
-adb install -r app/build/outputs/apk/release/TOZO-Control-v1.5.1-AeroSound3-release.apk
+adb install -r app/build/outputs/apk/release/TOZO-Control-v1.6.0-AeroSound3-release.apk
 ```
 
 ---
