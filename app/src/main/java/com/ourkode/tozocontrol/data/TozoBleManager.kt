@@ -64,6 +64,24 @@ class TozoBleManager(private val context: Context) {
 
     companion object {
         const val TAG = "TozoBleManager"
+        private const val GATT_CONNECT_TIMEOUT_MS = 3500L
+        private const val READ_GAP_MS = 90L
+        private const val WRITE_GAP_MS = 180L
+
+        private fun isTozoName(name: String?): Boolean {
+            if (name.isNullOrBlank()) return false
+            return name.contains("TOZO", ignoreCase = true) ||
+                name.contains("AeroSound", ignoreCase = true) ||
+                name.contains("A3", ignoreCase = true)
+        }
+
+        private fun isTozoMac(address: String?): Boolean {
+            if (address.isNullOrBlank()) return false
+            return address.startsWith("94:4B:F8", ignoreCase = true) ||
+                address.startsWith("00:42", ignoreCase = true) ||
+                address.startsWith("E8:07", ignoreCase = true) ||
+                address.startsWith("70:C9", ignoreCase = true)
+        }
 
         @Volatile
         private var INSTANCE: TozoBleManager? = null
@@ -129,6 +147,7 @@ class TozoBleManager(private val context: Context) {
     }
 
     private val prefs = context.getSharedPreferences("tozo_ble_prefs", Context.MODE_PRIVATE)
+    private val appPrefs = context.getSharedPreferences(TOZO_PREFS_NAME, Context.MODE_PRIVATE)
 
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter = bluetoothManager?.adapter
@@ -139,8 +158,11 @@ class TozoBleManager(private val context: Context) {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var scanTimeoutJob: Job? = null
+    private var connectTimeoutJob: Job? = null
     private var bootNoiseJob: Job? = null
     private var verifyGameJob: Job? = null
+    @Volatile
+    private var hasTriedScanInAttempt = false
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -160,7 +182,7 @@ class TozoBleManager(private val context: Context) {
                         BluetoothAdapter.STATE_ON -> {
                             Log.d(TAG, "System broadcast: Bluetooth enabled")
                             _isBluetoothEnabled.value = true
-                            if (_statusText.value.contains("Bluetooth is disabled", ignoreCase = true)) {
+                            if (_statusText.value.contains("Bluetooth is off — open Settings to enable", ignoreCase = true)) {
                                 _statusText.value = "Disconnected"
                             }
                             if (!_isConnected.value && !_isConnecting.value) {
@@ -170,7 +192,7 @@ class TozoBleManager(private val context: Context) {
                         BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
                             Log.d(TAG, "System broadcast: Bluetooth disabled")
                             _isBluetoothEnabled.value = false
-                            _statusText.value = "Bluetooth is disabled"
+                            _statusText.value = "Bluetooth is off — open Settings to enable"
                             disconnect()
                         }
                     }
@@ -187,10 +209,7 @@ class TozoBleManager(private val context: Context) {
                     } catch (_: SecurityException) {
                         ""
                     }
-                    if (devName.contains("TOZO", ignoreCase = true) ||
-                        devName.contains("AeroSound", ignoreCase = true) ||
-                        devName.contains("A3", ignoreCase = true)
-                    ) {
+                    if (isTozoName(devName)) {
                         Log.d(TAG, "System broadcast: TOZO ACL connected ($devName)")
                         if (!_isConnected.value && !_isConnecting.value) {
                             connect()
@@ -261,6 +280,22 @@ class TozoBleManager(private val context: Context) {
     val touchConfig: StateFlow<TouchConfig> = _touchConfig.asStateFlow()
 
     @Volatile
+    private var simulationEnabled = false
+
+    private val simulator: EarbudSimulator? = if (SimulationProvider.SUPPORTED) {
+        SimulationProvider.create(object : EarbudSimulationHost {
+            override val scope: CoroutineScope
+                get() = this@TozoBleManager.scope
+
+            override fun currentSimulatedState(): SimulatedEarbudState = snapshotSimulatedState()
+
+            override fun applySimulatedState(state: SimulatedEarbudState) = applySimulatedStateInternal(state)
+        })
+    } else {
+        null
+    }
+
+    @Volatile
     private var isScanning = false
 
     init {
@@ -291,14 +326,8 @@ class TozoBleManager(private val context: Context) {
                 it.uuid == SERVICE_UUID
             } == true
 
-            val isTozoName = name.contains("TOZO", ignoreCase = true) ||
-                    name.contains("AeroSound", ignoreCase = true) ||
-                    name.contains("A3", ignoreCase = true)
-
-            val isTozoMac = address.startsWith("94:4B:F8", ignoreCase = true) ||
-                    address.startsWith("00:42", ignoreCase = true) ||
-                    address.startsWith("E8:07", ignoreCase = true) ||
-                    address.startsWith("70:C9", ignoreCase = true)
+            val isTozoName = isTozoName(name)
+            val isTozoMac = isTozoMac(address)
 
             // Check manufacturer data (TOZO uses 0xFF with 4-byte 'WOER' marker)
             var hasTozoManufacturer = false
@@ -329,20 +358,21 @@ class TozoBleManager(private val context: Context) {
             Log.e(TAG, "BLE Scan failed: $errorCode")
             isScanning = false
             _isConnecting.value = false
-            _statusText.value = "Scan failed ($errorCode)"
+            _statusText.value = "Couldn't scan — move closer and tap CONNECT"
         }
     }
 
     private fun startScan() {
         val scanner = bluetoothAdapter?.bluetoothLeScanner
         if (scanner == null) {
-            _statusText.value = "BLE scanner unavailable"
+            _statusText.value = "Bluetooth scanning unavailable — check system settings"
             _isConnecting.value = false
             return
         }
 
         if (isScanning) return
         isScanning = true
+        hasTriedScanInAttempt = true
         _statusText.value = "Scanning for TOZO devices..."
 
         val settings = ScanSettings.Builder()
@@ -357,14 +387,14 @@ class TozoBleManager(private val context: Context) {
                 if (isScanning && !_isConnected.value) {
                     stopScan()
                     _isConnecting.value = false
-                    _statusText.value = "No TOZO devices found"
+                    _statusText.value = "No earbuds found — open the case and tap CONNECT"
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "startScan error", e)
             isScanning = false
             _isConnecting.value = false
-            _statusText.value = "Scan error: ${e.message}"
+            _statusText.value = "Scan failed — move closer and tap CONNECT"
         }
     }
 
@@ -380,12 +410,119 @@ class TozoBleManager(private val context: Context) {
         isScanning = false
     }
 
+    private fun ensureSimulationIfConfigured(): Boolean {
+        if (!SimulationProvider.SUPPORTED) return false
+        if (!simulationEnabled && appPrefs.getBoolean(KEY_DEBUG_SIMULATION_ENABLED, false)) {
+            setSimulationEnabled(true)
+        }
+        return simulationEnabled && simulator != null
+    }
+
+    fun setSimulationEnabled(enabled: Boolean) {
+        if (!SimulationProvider.SUPPORTED) return
+        if (simulationEnabled == enabled) return
+        simulationEnabled = enabled
+        if (enabled) {
+            stopScan()
+            cancelConnectTimeout()
+            telemetryJob?.cancel()
+            telemetryJob = null
+            bootNoiseJob?.cancel()
+            bootNoiseJob = null
+            verifyGameJob?.cancel()
+            verifyGameJob = null
+            pendingNoiseMode = null
+            pendingGameMode = null
+            try {
+                bluetoothGatt?.disconnect()
+                bluetoothGatt?.close()
+            } catch (_: Exception) {}
+            bluetoothGatt = null
+            writeChar = null
+            _isConnected.value = false
+            _isConnecting.value = false
+            _batteryLeft.value = 0
+            _batteryRight.value = 0
+            _firmwareVersion.value = "--"
+            _statusText.value = "Disconnected"
+            _isBluetoothEnabled.value = true
+            simulator?.onEnabledChanged(true)
+        } else {
+            simulator?.onEnabledChanged(false)
+            pendingNoiseMode = null
+            pendingGameMode = null
+            _isConnected.value = false
+            _isConnecting.value = false
+            _batteryLeft.value = 0
+            _batteryRight.value = 0
+            _firmwareVersion.value = "--"
+            _isBluetoothEnabled.value = bluetoothAdapter?.isEnabled == true
+            _statusText.value = "Disconnected"
+        }
+    }
+
+    private fun snapshotSimulatedState(): SimulatedEarbudState = SimulatedEarbudState(
+        connected = _isConnected.value,
+        connecting = _isConnecting.value,
+        deviceName = _connectedDeviceName.value,
+        deviceAddress = _connectedDeviceAddress.value,
+        statusText = _statusText.value,
+        batteryLeft = _batteryLeft.value,
+        batteryRight = _batteryRight.value,
+        firmwareVersion = _firmwareVersion.value,
+        noiseMode = _currentNoiseMode.value,
+        gameMode = _isGameMode.value,
+        eqGains = _currentEq.value,
+        touchConfig = _touchConfig.value,
+        eqSyncRevision = _eqSyncRevision.value
+    )
+
+    private fun applySimulatedStateInternal(state: SimulatedEarbudState) {
+        _isConnected.value = state.connected
+        _isConnecting.value = state.connecting
+        _connectedDeviceName.value = state.deviceName
+        _connectedDeviceAddress.value = state.deviceAddress
+        _statusText.value = state.statusText
+        _batteryLeft.value = state.batteryLeft
+        _batteryRight.value = state.batteryRight
+        _firmwareVersion.value = state.firmwareVersion
+        _currentNoiseMode.value = state.noiseMode
+        _isGameMode.value = state.gameMode
+        _currentEq.value = state.eqGains
+        _touchConfig.value = state.touchConfig
+        if (state.eqSyncRevision != _eqSyncRevision.value) {
+            _eqSyncRevision.value = state.eqSyncRevision
+        }
+        if (simulationEnabled) {
+            _isBluetoothEnabled.value = true
+        }
+        prefs.edit()
+            .putString("last_name", state.deviceName)
+            .putString("last_mac", state.deviceAddress)
+            .putString("last_noise_mode", state.noiseMode.name)
+            .putBoolean("last_game_mode", state.gameMode)
+            .putString("last_eq_gains", state.eqGains.joinToString(","))
+            .putInt("touch_left_single", state.touchConfig.leftSingle.code.toInt())
+            .putInt("touch_left_double", state.touchConfig.leftDouble.code.toInt())
+            .putInt("touch_left_triple", state.touchConfig.leftTriple.code.toInt())
+            .putInt("touch_left_long", state.touchConfig.leftLong.code.toInt())
+            .putInt("touch_right_single", state.touchConfig.rightSingle.code.toInt())
+            .putInt("touch_right_double", state.touchConfig.rightDouble.code.toInt())
+            .putInt("touch_right_triple", state.touchConfig.rightTriple.code.toInt())
+            .putInt("touch_right_long", state.touchConfig.rightLong.code.toInt())
+            .apply()
+    }
+
     fun connect(explicitMac: String? = null) {
+        if (ensureSimulationIfConfigured()) {
+            simulator?.connect(explicitMac)
+            return
+        }
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: bluetoothAdapter
         val isEnabled = adapter?.isEnabled == true
         _isBluetoothEnabled.value = isEnabled
         if (!isEnabled) {
-            _statusText.value = "Bluetooth is disabled"
+            _statusText.value = "Bluetooth is off — open Settings to enable"
             _isConnecting.value = false
             return
         }
@@ -401,7 +538,10 @@ class TozoBleManager(private val context: Context) {
 
         disconnect()
         _isConnecting.value = true
+        hasTriedScanInAttempt = false
         _statusText.value = "Connecting..."
+
+        val savedMac = prefs.getString("last_mac", null)
 
         // 1. Explicit MAC address provided
         if (!explicitMac.isNullOrBlank() && BluetoothAdapter.checkBluetoothAddress(explicitMac)) {
@@ -415,8 +555,28 @@ class TozoBleManager(private val context: Context) {
             }
         }
 
-        // 2. Check last known GATT connected MAC address (PRIORITY: verified BLE GATT address)
-        val savedMac = prefs.getString("last_mac", null)
+        // 2. Check already-connected GATT devices in the system before falling back
+        try {
+            val connectedGatt = bluetoothManager?.getConnectedDevices(BluetoothProfile.GATT)
+            val activeTozo = connectedGatt?.firstOrNull { d ->
+                isTozoName(d.name) ||
+                    (savedMac != null && d.address.equals(savedMac, ignoreCase = true)) ||
+                    isTozoMac(d.address)
+            }
+            if (activeTozo != null) {
+                Log.w(TAG, "Reusing system-connected GATT device: ${activeTozo.name} (${activeTozo.address})")
+                if (!activeTozo.name.isNullOrBlank()) {
+                    _connectedDeviceName.value = activeTozo.name
+                }
+                _connectedDeviceAddress.value = activeTozo.address
+                connectToDevice(activeTozo)
+                return
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error checking connected GATT devices", e)
+        }
+
+        // 3. Check last known GATT connected MAC address (PRIORITY: verified BLE GATT address)
         if (!savedMac.isNullOrBlank() && BluetoothAdapter.checkBluetoothAddress(savedMac)) {
             try {
                 val device = adapter.getRemoteDevice(savedMac)
@@ -429,15 +589,11 @@ class TozoBleManager(private val context: Context) {
             }
         }
 
-        // 3. Check bonded devices (LE or DUAL only, ignore Classic audio MAC)
+        // 4. Check bonded devices (LE or DUAL only, ignore Classic audio MAC)
         try {
             val bonded = adapter.bondedDevices
             val tozoBonded = bonded?.firstOrNull { d ->
-                val n = d.name ?: ""
-                val matchesName = n.contains("TOZO", ignoreCase = true) ||
-                        n.contains("AeroSound", ignoreCase = true) ||
-                        n.contains("A3", ignoreCase = true)
-                matchesName && (d.type == BluetoothDevice.DEVICE_TYPE_LE || d.type == BluetoothDevice.DEVICE_TYPE_DUAL)
+                isTozoName(d.name) && (d.type == BluetoothDevice.DEVICE_TYPE_LE || d.type == BluetoothDevice.DEVICE_TYPE_DUAL)
             }
             if (tozoBonded != null) {
                 Log.w(TAG, "Connecting to bonded TOZO LE device: ${tozoBonded.name} (${tozoBonded.address})")
@@ -450,8 +606,13 @@ class TozoBleManager(private val context: Context) {
             Log.e(TAG, "Error checking bonded devices", e)
         }
 
-        // 4. Dynamically scan for nearby TOZO devices
+        // 5. Dynamically scan for nearby TOZO devices
         startScan()
+    }
+
+    private fun cancelConnectTimeout() {
+        connectTimeoutJob?.cancel()
+        connectTimeoutJob = null
     }
 
     private fun connectToDevice(device: BluetoothDevice) {
@@ -459,6 +620,7 @@ class TozoBleManager(private val context: Context) {
         _statusText.value = "Connecting to $displayName..."
         Log.w(TAG, "Connecting to ${device.address}")
 
+        cancelConnectTimeout()
         try {
             try {
                 bluetoothGatt?.disconnect()
@@ -471,15 +633,42 @@ class TozoBleManager(private val context: Context) {
             } else {
                 device.connectGatt(context, false, gattCallback)
             }
+
+            connectTimeoutJob = scope.launch {
+                delay(GATT_CONNECT_TIMEOUT_MS)
+                if (_isConnecting.value && !_isConnected.value && !isScanning) {
+                    Log.w(TAG, "GATT connect timed out after ${GATT_CONNECT_TIMEOUT_MS}ms (${device.address})")
+                    try {
+                        bluetoothGatt?.disconnect()
+                        bluetoothGatt?.close()
+                    } catch (_: Exception) {}
+                    bluetoothGatt = null
+                    writeChar = null
+                    if (!hasTriedScanInAttempt) {
+                        hasTriedScanInAttempt = true
+                        _statusText.value = "Scanning for TOZO devices..."
+                        startScan()
+                    } else {
+                        _isConnecting.value = false
+                        _statusText.value = "Connection timed out — open the case and tap CONNECT"
+                    }
+                }
+            }
         } catch (e: Exception) {
+            cancelConnectTimeout()
             _isConnecting.value = false
-            _statusText.value = "Error: ${e.message}"
+            _statusText.value = "Connection failed — move closer and tap CONNECT"
             Log.e(TAG, "Connect error", e)
         }
     }
 
     fun disconnect() {
+        if (ensureSimulationIfConfigured()) {
+            simulator?.disconnect()
+            return
+        }
         stopScan()
+        cancelConnectTimeout()
         telemetryJob?.cancel()
         telemetryJob = null
         bootNoiseJob?.cancel()
@@ -511,6 +700,7 @@ class TozoBleManager(private val context: Context) {
                 return
             }
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                cancelConnectTimeout()
                 Log.w(TAG, "onConnectionStateChange failed status: $status")
                 val wasConnecting = _isConnecting.value
                 try {
@@ -523,7 +713,8 @@ class TozoBleManager(private val context: Context) {
                 _batteryRight.value = 0
                 _firmwareVersion.value = "--"
 
-                if (wasConnecting && !isScanning) {
+                if (wasConnecting && !isScanning && !hasTriedScanInAttempt) {
+                    hasTriedScanInAttempt = true
                     Log.w(TAG, "GATT failed ($status), switching to automatic BLE scan...")
                     _statusText.value = "Scanning for TOZO devices..."
                     scope.launch {
@@ -532,23 +723,32 @@ class TozoBleManager(private val context: Context) {
                     }
                 } else {
                     _isConnecting.value = false
-                    _statusText.value = "Connection terminated ($status)"
+                    _statusText.value = if (wasConnecting) {
+                        "Connection failed — open the case and tap CONNECT"
+                    } else {
+                        "Disconnected — tap CONNECT to retry"
+                    }
                 }
                 return
             }
 
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                Log.w(TAG, "GATT Connected! Discovering services...")
+                cancelConnectTimeout()
+                Log.w(TAG, "GATT Connected! Requesting high priority and discovering services...")
                 _statusText.value = "Connecting services..."
+                try {
+                    gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                } catch (_: Exception) {}
                 gatt?.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                cancelConnectTimeout()
                 Log.w(TAG, "GATT Disconnected")
                 _isConnecting.value = false
                 _isConnected.value = false
                 _batteryLeft.value = 0
                 _batteryRight.value = 0
                 _firmwareVersion.value = "--"
-                _statusText.value = "Disconnected from earbud"
+                _statusText.value = "Disconnected — tap CONNECT to retry"
                 try {
                     bluetoothGatt?.close()
                 } catch (_: Exception) {}
@@ -579,7 +779,7 @@ class TozoBleManager(private val context: Context) {
                         }
                     } else {
                         _isConnected.value = false
-                        _statusText.value = "TX characteristic not found"
+                        _statusText.value = "Earbud control not ready — reconnect"
                     }
 
                     if (notifyChar != null) {
@@ -606,10 +806,10 @@ class TozoBleManager(private val context: Context) {
                     }
                 } else {
                     _isConnected.value = false
-                    _statusText.value = "TOZO service not found"
+                    _statusText.value = "Unsupported earbud — needs AeroSound 3"
                 }
             } else {
-                _statusText.value = "Failed to discover services: $status"
+                _statusText.value = "Couldn't read earbud — reconnect"
             }
         }
 
@@ -750,7 +950,7 @@ class TozoBleManager(private val context: Context) {
 
     private fun flushPendingAndQueryTelemetry() {
         scope.launch {
-            delay(100)
+            delay(50)
             pendingNoiseMode?.let { mode ->
                 pendingNoiseMode = null
                 setNoiseMode(mode)
@@ -766,59 +966,84 @@ class TozoBleManager(private val context: Context) {
     }
 
     fun queryDeviceTelemetry() {
+        if (ensureSimulationIfConfigured()) {
+            simulator?.queryDeviceTelemetry()
+            return
+        }
         if (!_isConnected.value || writeChar == null) return
         if (telemetryJob?.isActive == true) return
         telemetryJob = scope.launch {
             Log.d(TAG, "Querying full earbud telemetry...")
-            sendHex("00010000", "Read Firmware")
-            delay(150)
-            sendHex("00020000", "Read Battery")
-            delay(150)
-            sendHex("00060000", "Read Game Mode")
-            delay(150)
-            sendHex("00280000", "Read Active Noise Mode")
-            delay(150)
-            sendHex("00110000", "Read Boot Noise Mode")
-            delay(150)
-            sendHex("000b0000", "Read Equalizer Status")
-            delay(150)
-            sendHex("00030000", "Read Touch Config")
+            try {
+                sendHex("00020000", "Read Battery", READ_GAP_MS)
+                delay(READ_GAP_MS)
+                sendHex("00280000", "Read Active Noise Mode", READ_GAP_MS)
+                delay(READ_GAP_MS)
+                sendHex("00060000", "Read Game Mode", READ_GAP_MS)
+                delay(READ_GAP_MS)
+                sendHex("00010000", "Read Firmware", READ_GAP_MS)
+                delay(READ_GAP_MS)
+                sendHex("000b0000", "Read Equalizer Status", READ_GAP_MS)
+                delay(READ_GAP_MS)
+                sendHex("00030000", "Read Touch Config", READ_GAP_MS)
+                delay(READ_GAP_MS)
+                sendHex("00110000", "Read Boot Noise Mode", READ_GAP_MS)
+            } finally {
+                try {
+                    bluetoothGatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
+                } catch (_: Exception) {}
+            }
         }
     }
 
     private val sendMutex = Mutex()
     private var lastSendTime = 0L
 
-    fun sendHex(hexStr: String, desc: String = "") {
+    private suspend fun writeBytesLocked(
+        gatt: BluetoothGatt,
+        char: BluetoothGattCharacteristic,
+        bytes: ByteArray,
+        desc: String,
+        minGapMs: Long
+    ) {
+        val now = System.currentTimeMillis()
+        val elapsed = now - lastSendTime
+        if (elapsed < minGapMs) {
+            delay(minGapMs - elapsed)
+        }
+        val hexStr = bytes.joinToString("") { "%02x".format(it) }
+        Log.w(TAG, "SEND Earbud ($desc): $hexStr")
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(char, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+        } else {
+            @Suppress("DEPRECATION")
+            char.value = bytes
+            @Suppress("DEPRECATION")
+            char.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            @Suppress("DEPRECATION")
+            gatt.writeCharacteristic(char)
+        }
+        lastSendTime = System.currentTimeMillis()
+    }
+
+    fun sendHex(hexStr: String, desc: String = "", minGapMs: Long = WRITE_GAP_MS) {
+        if (simulationEnabled) return
         val gatt = bluetoothGatt ?: return
         val char = writeChar ?: return
 
         scope.launch {
             sendMutex.withLock {
-                val now = System.currentTimeMillis()
-                val elapsed = now - lastSendTime
-                if (elapsed < 180) {
-                    delay(180 - elapsed)
-                }
-                val bytes = hexToByteArray(hexStr)
-                Log.w(TAG, "SEND Earbud ($desc): $hexStr")
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    gatt.writeCharacteristic(char, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    char.value = bytes
-                    @Suppress("DEPRECATION")
-                    char.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                    @Suppress("DEPRECATION")
-                    gatt.writeCharacteristic(char)
-                }
-                lastSendTime = System.currentTimeMillis()
+                writeBytesLocked(gatt, char, hexToByteArray(hexStr), desc, minGapMs)
             }
         }
     }
 
     fun setGameMode(enable: Boolean) {
+        if (ensureSimulationIfConfigured()) {
+            simulator?.setGameMode(enable)
+            return
+        }
         _isGameMode.value = enable
         prefs.edit().putBoolean("last_game_mode", enable).apply()
 
@@ -838,6 +1063,10 @@ class TozoBleManager(private val context: Context) {
     }
 
     fun setNoiseMode(mode: NoiseMode) {
+        if (ensureSimulationIfConfigured()) {
+            simulator?.setNoiseMode(mode)
+            return
+        }
         _currentNoiseMode.value = mode
         prefs.edit().putString("last_noise_mode", mode.name).apply()
 
@@ -858,6 +1087,10 @@ class TozoBleManager(private val context: Context) {
     }
 
     fun setEqGains(gainsDb: List<Float>) {
+        if (ensureSimulationIfConfigured()) {
+            simulator?.setEqGains(gainsDb)
+            return
+        }
         if (!_isConnected.value || writeChar == null) return
         val clamped = List(10) { i -> gainsDb.getOrElse(i) { 0.0f }.coerceIn(-10.0f, 10.0f) }
         prefs.edit().putString("last_eq_gains", clamped.joinToString(",")).apply()
@@ -889,6 +1122,10 @@ class TozoBleManager(private val context: Context) {
     }
 
     fun resetEq() {
+        if (ensureSimulationIfConfigured()) {
+            simulator?.resetEq()
+            return
+        }
         if (!_isConnected.value || writeChar == null) return
         val defaultList = List(10) { 0.0f }
         _currentEq.value = defaultList
@@ -898,6 +1135,10 @@ class TozoBleManager(private val context: Context) {
     }
 
     fun setTouchConfig(config: TouchConfig) {
+        if (ensureSimulationIfConfigured()) {
+            simulator?.setTouchConfig(config)
+            return
+        }
         if (!_isConnected.value || writeChar == null) return
         _touchConfig.value = config
         prefs.edit()
@@ -925,13 +1166,6 @@ class TozoBleManager(private val context: Context) {
         )
         val packet = buildPacket(byteArrayOf(0x10, 0x03), payload)
         sendHex(packet.joinToString("") { "%02x".format(it) }, "Set Touch Controls")
-    }
-
-    fun powerOff() {
-        if (!_isConnected.value || writeChar == null) return
-        val payload = byteArrayOf(0x00)
-        val packet = buildPacket(byteArrayOf(0x10, 0x10), payload)
-        sendHex(packet.joinToString("") { "%02x".format(it) }, "Power Off")
     }
 
     private fun hexToByteArray(s: String): ByteArray {
