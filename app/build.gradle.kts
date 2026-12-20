@@ -22,11 +22,40 @@ android {
         versionName = "$versionMajor.$versionMinor.$versionPatch"
     }
 
+    val globalStorePath = findProperty("GLOBAL_KEYSTORE_PATH") as? String
+    val globalStorePass = findProperty("GLOBAL_KEYSTORE_PASS") as? String
+    val globalKeyAlias = findProperty("GLOBAL_KEY_ALIAS") as? String
+    val globalKeyPass = findProperty("GLOBAL_KEY_PASS") as? String
+    val hasGlobalSigning = !globalStorePath.isNullOrBlank() &&
+        !globalStorePass.isNullOrBlank() &&
+        !globalKeyAlias.isNullOrBlank() &&
+        !globalKeyPass.isNullOrBlank() &&
+        file(globalStorePath).exists()
+
+    if (hasGlobalSigning) {
+        signingConfigs {
+            create("shared") {
+                storeFile = file(globalStorePath!!)
+                storePassword = globalStorePass
+                keyAlias = globalKeyAlias
+                keyPassword = globalKeyPass
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasGlobalSigning) {
+                signingConfig = signingConfigs.getByName("shared")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasGlobalSigning) {
+                signingConfig = signingConfigs.getByName("shared")
+            }
         }
     }
     compileOptions {

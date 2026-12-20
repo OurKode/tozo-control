@@ -49,6 +49,7 @@ Thumbs.db
 docs/internal/
 docs/ideas/
 .commandcode/
+.impeccable/
 
 # Python / Desktop
 desktop/
