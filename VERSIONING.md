@@ -59,6 +59,7 @@ defaultConfig {
 | `1.4.0` | 1 | 4 | 0 | `10400` | Minor: Quick Settings Tiles (ANC cycling & Low Latency), singleton BLE link |
 | `1.5.0` | 1 | 5 | 0 | `10500` | Minor: Material 3 Settings, 6 audiophile curves, live BT sync & auto-reconnect |
 | `1.5.1` | 1 | 5 | 1 | `10501` | Patch: BLE/EQ stability, accessibility, English UI, performance & security hardening |
+| `1.6.0` | 1 | 6 | 0 | `10600` | Minor: Dispatch Waybill UI redesign, Focus Mode, debug simulator, faster BLE linking |
 | `2.0.0` | 2 | 0 | 0 | `20000` | Major: Architectural rewrite or `minSdk` bump |
 
 ---

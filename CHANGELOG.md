@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-20
+
+### Added
+- Added the Dispatch Waybill design system: thermal paper, carbon ink, stamp red and routing blue tokens with first-class Paper, Carbon dark, and AMOLED `#000000` schemes in `Color.kt` and `Theme.kt`.
+- Added a fixed four-cell waybill strip at the top of Controls (LINK/MODE, LEFT, RIGHT, GAME) that restyles in place from live BLE state, plus a five-cell ruled noise grid, Game Mode row, and Equalizer summary with a mini curve and coded preset strip.
+- Added Navigation 3 destinations for Controls, Equalizer, and Settings with a bottom navigation bar on compact widths, a 92dp navigation rail at widths `>= 600dp`, and a two-column Controls/Equalizer workspace only at expanded widths `>= 840dp`.
+- Added an interactive 10-band Equalizer destination over a real ±10 dB grid with preset strip, band selector, fixed ±0.5 dB / 0 dB steppers, Apply / Reset Flat actions, and hardware sync stamp.
+- Added `MainScreenController` to hoist shared BLE and EQ state across Controls, Equalizer, and Settings while preserving cooldowns, offline intent replay, NVRAM persistence, and EQ sync revision handling.
+- Added safe preference migration for legacy theme values (`AMOLED` loads as Dark with AMOLED enabled) and legacy palette/dynamic-color keys are ignored without crashing.
+- Added a persisted **Focus Mode** toggle in Settings that hides the telemetry strip, EQ preview plots, helper captions, and footer, compacts device/header blocks, and uses neutral ink fills instead of stamp red for selected states so the app stays calm and function-first.
+- Added a debug-only **Simulate Earbud** toggle under Settings → DEBUG. Debug builds can fake a linked AeroSound 3 (battery, firmware, noise modes, Game Mode, EQ sync, touch mappings, disconnect/reconnect, and power off) entirely in memory without Bluetooth I/O; the release source set compiles the simulator out and hides the toggle.
+
+### Changed
+- Rebuilt Controls, Equalizer, Settings, and navigation chrome around edge-to-edge hairline-ruled sections with square geometry, condensed system display type, monospace telemetry, and 48dp touch targets.
+- Replaced the old Settings theme UI with System/Light/Dark rows, an AMOLED toggle, haptic feedback, and About rows.
+- Added short, state-led motion: selected cells, preset chips, nav cells, theme rows, waybill readings, and the EQ curve crossfade in 150–180 ms; Focus Mode chrome collapses/expands vertically in 240/170 ms; all custom transitions become an instant cut when Android's Remove animations setting is on.
+- Updated unit tests for the three theme modes, AMOLED token mapping, navigation keys, typography ramp, and legacy theme resolution.
+
+### Fixed
+- Applied the design critique fixes across every screen: theme rows now end in an outlined `SELECT` stamp instead of an empty square; non-navigation segmented options (presets, bands, earbud side, noise modes) expose `Role.RadioButton` in selectable groups instead of `Role.Tab`; disabled Apply meets AA contrast and keeps its reason caption in Focus Mode.
+- Replaced Material pill switches with the square `WaybillSwitch` in Settings and Game Mode; removed the Equalizer's redundant Material slider and PREV/NEXT row, auto-scrolled preset/band strips to the active item with edge fades, and added an accessible curve summary to the EQ graph.
+- Raised all monospace micro-labels from 9–10sp to an 11sp floor (nav labels, waybill fields, noise cells, EQ axis/band labels, touch tags, footer, captions).
+- Reduced duplicated chrome: removed the top-right Settings button and repeated model name from the brand bar, removed the wide-rail brand label, and made Settings a clean top-level screen without a back arrow or breadcrumb; fixed the Settings subtitle to match its sections.
+- Refined layout adaptation: the Equalizer summary plot scales from 88dp to 124dp so its preset title and OPEN EQ action stay unclipped on narrow phones, the equalizer graph labels cap at 1.2× font scale while titles and settings rows wrap cleanly at 1.3×, and the side-by-side workspace waits for 840dp instead of clipping at 600dp.
+- Added plain edit cues and offline guidance to touch-control rows, redesigned the touch-action picker with grouped actions, radio selection, a CURRENT marker, and cancel; added a confirmation dialog for RESET DSP and a clickable GPL-3.0 license/source dialog plus inline noise-mode and touch-help captions.
+- Rewrote raw BLE scan/connect/disconnect errors as plain next-step messages with retry or Bluetooth-settings actions; redrew nav icons on one squared stroke grid, replaced the launcher wordmark with an original console mark, and redrew the Quick Settings tile icons in the same stroke language.
+- Fixed the Equalizer preset and band strip edge fades: the fade boxes were measured against the unbounded scroll height and rendered 0dp tall, letting clipped chips and cells hit the screen edge; both strips now fade on the leading and trailing edges when they can scroll.
+- Stabilized the Controls device heading so an unlinked or disconnected screen shows `TOZO AEROSOUND 3` instead of dropping the `TOZO` prefix and shifting the title layout.
+- Completed Dispatch Waybill polish pass: added tabular numerals (`tnum`) to `WaybillValueStyle`, made `WaybillSwitch` support non-interactive embedding inside full-row `.toggleable` rows (Settings toggles and Game Mode) with Focus Mode ink fills and aligned 16dp gutters, added landscape `displayCutoutPadding()` on the rail shell, switched `NoiseSection` cells to `.selectable` with a trailing `InkRule()`, animated `EarbudTab` and `BandCell` color transitions, fixed the EQ `selectedFreqLabels` Focus Mode cache and initial `down.consume()` drag handling, quieted Focus Mode headers/captions/markers and `EqualizerSummarySection`'s spec label, paired unsynced EQ caption color with its amber stamp, standardized the touch-control outer border to ink, and applied `RectangleShape` to dialog `TextButton`s.
+- Fixed slow BLE linking in `TozoBleManager`: added a 3.5s `connectGatt()` timeout with a single bounded fallback scan (preventing 20–30s hangs and infinite retry loops), reused already-connected system GATT devices before falling back to saved/bonded MACs, requested `CONNECTION_PRIORITY_HIGH` during handshake (restored to `BALANCED` after telemetry), and prioritized initial read-only telemetry queries (Battery, Active Noise, Game Mode first) with 90ms pacing while keeping writes at 180ms.
+
+### Removed
+- Removed Dynamic Color and the five manual Material 3 palettes from the Settings UI and theme repository API (`ColorPalette`, `setPalette`, `setDynamicColor`).
+- Removed the old card-based dashboard layout and spring/pill selection animations in favor of minimal functional state changes.
+- Removed the Equalizer's fine Material slider, PREV/NEXT band buttons, and the Material pill switches.
+- Removed the `POWER OFF` device action and `powerOff()` API after hardware testing on AeroSound 3 `v0.0.6` confirmed opcode `0x1010` is rejected with a 3-byte NACK.
+
 ## [1.5.1] - 2026-12-09
 
 ### Fixed
