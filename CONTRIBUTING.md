@@ -50,16 +50,18 @@ We recommend Conventional Commits for a clear Git history:
 - `docs: <description>` for documentation updates
 - `chore: <description>` for build tooling, dependencies, or configuration
 
-### 4. Git Tagging & Automated Releases
-Releases are created by pushing a Git tag matching `v*`:
+### 4. Git Tagging & Releases
+Releases are built locally using the project's consistent release signing keystore (required so in-app OTA upgrades pass Android's signing key check) and uploaded to GitHub Releases manually. There is currently no automated GitHub Actions release workflow.
+
 ```bash
-git tag -a v1.1.0 -m "Release v1.1.0"
-git push origin v1.1.0
+./gradlew testDebugUnitTest assembleRelease
+git tag -a v1.7.0 -m "Release v1.7.0"
+git push origin v1.7.0
+gh release create v1.7.0 app/build/outputs/apk/release/tozo-control-v1.7.0-release.apk --title "" --notes-file notes.md
 ```
-Pushing a release tag automatically triggers GitHub Actions to run tests, compile the optimized release APK, and publish it to GitHub Releases.
 
 ---
 
 ## Code of Conduct
 
-Please treat everyone with respect and constructive feedback.
+Participation in this repository is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
