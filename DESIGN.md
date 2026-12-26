@@ -234,6 +234,20 @@ A thermal paper field with carbon ink, stamp red for active controls, routing bl
 - **Dark Status Inks**: red text `#FF7A66`, blue `#8CA6FF`, green `#4CC38A`, amber `#F2A93B`, error `#FF6B5E`, offline `#9B9C95`.
 - **AMOLED Paper** (`#000000`): True-black ground; tint `#0D0E0E`, hairline `#242625`, with the same ink and status roles. AMOLED is a ground variant, not an inversion.
 
+### Interface Styles (Whole-App Architectures)
+Users can switch the full layout, navigation shell, shape language, typography, switches, and equalizer presentation in **Settings → Appearance → Interface style**:
+- **Waybill** (default): Flat `0dp` ruled thermal sheet, fixed 4-cell strip, 5-cell noise bar, solid-ink bottom bar/rail, spline-curve EQ.
+- **Material 3**: Rounded `18dp`–`28dp` tonal cards, hero battery card, asymmetric `2 + 3` noise mode cards, pill-indicator `NavigationBar` / `NavigationRail`, native M3 `Switch`, Roboto sans hierarchy, vertical pill EQ faders, optional Android 12+ Dynamic Color.
+- **Studio Deck**: Machined `4dp` recessed console wells, split 10-segment L/R battery gauges, numbered 5-key noise rocker bank, `2 × 2` touch patchbay, 10-channel LED-segment EQ rack with `2 × 3` preset matrix, floating inset dock nav bar.
+
+### Editions (Appearance Variants)
+All editions preserve Dispatch Waybill typography, square geometry, hairline rules, Focus Mode ink overrides, and Light / Dark / AMOLED `#000000` support, with every text token verified >= 4.5:1 WCAG AA:
+- **Waybill** (default): Thermal paper `#EFEEE8`, carbon ink `#141513`, stamp red `#D6331F`, routing blue `#2B4FD8`.
+- **Blueprint**: Cyanotype stock `#ECF2F7` / night `#101720`, Prussian ink, cobalt stamp `#1450A3` / `#1A5FBF`, vermilion routing.
+- **Archive**: Rag vellum `#F2ECE0` / darkroom `#191511`, espresso ink, rust stamp `#9E3410` / `#B03E17`, deep teal routing.
+- **Studio**: Anodized vellum `#EEF0ED` / rack `#121514`, graphite ink, phosphor green stamp `#0D6B44` / `#0F754B`, amber routing.
+- **Monograph**: Editorial bond `#F3F3F1` / dark `#151515`, carbon ink, monochrome inverted stamps (`#1C1C1B` / `#EBEBE8`).
+
 ### Named Rules
 **The Waybill Rule.** Hardware state is read, not decorated: fixed cells hold link/mode, battery, and Game Mode readings and only the ink changes with state.
 
@@ -288,7 +302,7 @@ Everything is square: `RectangleShape` and 0dp corners. Buttons, chips, stamps, 
 
 **Equalizer Summary & Destination.** Controls shows the active preset name, a 10-band hairline curve in a bordered plot (width adapts from 88dp to 124dp so the title, preset strip, and 48dp action never crowd on 320dp phones), and a coded six-segment preset strip with only the active segment filled red, plus a 48dp OPEN EQ action. The Equalizer destination shows a 10-band interactive curve over real ±10 dB horizontal grid lines with accessible curve summary and axis labels capped at 1.2× font scale, an auto-scrolling preset chip strip with leading/trailing edge fades, an auto-scrolling radio band-cell strip with leading/trailing edge fades, a selected-band readout, fixed `-0.5 DB / 0 DB / +0.5 DB` stepper cells, `RESET FLAT` outlined and `APPLY` filled actions (outlined muted state when offline/pending with a caption that remains visible in Focus Mode), and a monospace sync stamp. No duplicate slider or PREV/NEXT controls.
 
-**Settings List.** Top-level destination with no back arrow or breadcrumb. Compact ruled list rather than cards: three full-width theme rows (SYSTEM, LIGHT, DARK) where the selected row is solid ink with paper text and an ACTIVE stamp, and unselected rows end with an outlined `SELECT` stamp; AMOLED, FOCUS MODE, and HAPTIC FEEDBACK rows with square `WaybillSwitch` controls; ABOUT rows for version, device target, tracking (NONE), BLE transport, and a clickable GPL-3.0 license row that opens license and source info. Dynamic Color and manual palettes are intentionally absent. Debug builds alone append a `DEBUG` section with the `SIMULATE EARBUD` switch; release builds omit it along with the simulator code.
+**Settings Hub & Sub-Pages.** Settings is a calm Navigation 3 category hub showing only 4 rows (`Appearance`, `Controls & Feel`, `Updates`, `About`, plus `Debug` in debug builds) with live status summaries. Each category opens a dedicated focused sub-page with a back header and renders natively in the active Interface Style (`Waybill`, `Material 3`, or `Studio Deck`). `Appearance` includes structural wireframe preview cards for the three Interface Styles, a compact `System / Light / Dark` segmented bar, `AMOLED` (and `Dynamic Color` when Material 3 is active on Android 12+), and a 2-column `Color edition` swatch grid.
 
 **Focus Mode.** A persisted opt-in `FOCUS MODE` toggle that quiets the whole app without removing any control: it hides the waybill strip, EQ preview plot and preset segment strip, section state captions, helper captions, and footer; compacts the device block and destination headers (battery moves into a compact `L 82% · R 80%` line); and swaps stamp-red selected fills for solid ink blocks on the noise grid, Game Mode switch, preset chips, and EQ curve. Status stamps, destructive red, and the short Apply/sync caption remain so state stays legible.
 
@@ -308,7 +322,7 @@ Everything is square: `RectangleShape` and 0dp corners. Buttons, chips, stamps, 
 - **Do** test light, Carbon dark, AMOLED, Focus Mode on/off, 1.3× font scale, and both `>=600dp` rail and `>=840dp` two-pane layouts on a real device.
 
 ### Don't:
-- **Don't** add Dynamic Color or manual color palettes back to Settings; legacy keys are ignored safely and `AMOLED` migrates to Dark + AMOLED toggle.
+- **Don't** add Dynamic Color back to Settings; legacy keys are ignored safely and `AMOLED` migrates to Dark + AMOLED toggle. Only curated Dispatch Waybill editions belong in the `EDITION` picker.
 - **Don't** introduce rounded cards, nested cards, drop shadows, gradients, or decorative animation.
 - **Don't** replace ruled grids with pill chips or floating containers.
 - **Don't** use red as a decorative wash or use color alone to carry status; pair it with a text stamp or label.

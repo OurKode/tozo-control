@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-27
+
+### Added
+- Added on-demand in-app OTA updates via GitHub Releases (`OurKode/tozo-control`) in **Settings → Updates** with HTTPS host allowlisting, size/SHA-256 verification, package ID and signing key checks, and cache-scoped `FileProvider` install handoff.
+- Added selectable whole-app interface styles: **Waybill** (flat ruled sheet), **Material 3** (rounded tonal cards, asymmetric 2+3 noise cards, pill navigation bar, vertical EQ sliders, optional Android 12+ Dynamic Color), and **Studio Deck** (machined console panels, 10-segment battery meters, 2×2 touch patchbay, 20-segment 0.5 dB LED EQ rack, floating dock).
+- Added four curated color editions alongside `Waybill` (`Blueprint`, `Archive`, `Studio`, `Monograph`) with Light, Dark, and true-black AMOLED `#000000` support and WCAG AA contrast.
+- Redesigned **Settings** into a categorized hub (`Appearance`, `Controls & Feel`, `Updates`, `Debug` in debug builds, `About`) with focused sub-pages and wireframe interface style previews.
+
+### Fixed
+- Upgraded Material 3 EQ sliders to a Canvas bipolar track with `+10 / 0 / -10 dB` guide lines, auto-scrolling preset chips, lifted AMOLED tonal surfaces, and monochrome Focus Mode navigation colors.
+- Replaced subtle Material 3 battery readouts with prominent twin `L` / `R` battery cards visible in both normal and Focus Mode, and removed the duplicate device header.
+- Fixed Studio Deck EQ LED resolution so every `-0.5 DB` and `+0.5 DB` step shows a half-lit segment across 20 `1.0 dB` segments around `0 dB`, made the EQ summary preview bipolar, and fixed truncated dock labels (`CONTROLS / EQ / SETTINGS`).
+- Remapped haptic feedback to hardware-supported `CLICK` and `TICK` constants and added detent ticks on EQ fader drags, steppers, side tabs, and Settings back navigation.
+- Added per-app network/firewall block detection during OTA checks with a direct **App info** action.
+- Equalized Material 3 `ANC` / `Transparency` noise card heights at `1.3×` font scale.
+- Added BLE MTU 512 negotiation with timeout fallback and split 24-byte EQ notification reassembly.
+
 ## [1.6.0] - 2026-12-20
 
 ### Added
@@ -35,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stabilized the Controls device heading so an unlinked or disconnected screen shows `TOZO AEROSOUND 3` instead of dropping the `TOZO` prefix and shifting the title layout.
 - Completed Dispatch Waybill polish pass: added tabular numerals (`tnum`) to `WaybillValueStyle`, made `WaybillSwitch` support non-interactive embedding inside full-row `.toggleable` rows (Settings toggles and Game Mode) with Focus Mode ink fills and aligned 16dp gutters, added landscape `displayCutoutPadding()` on the rail shell, switched `NoiseSection` cells to `.selectable` with a trailing `InkRule()`, animated `EarbudTab` and `BandCell` color transitions, fixed the EQ `selectedFreqLabels` Focus Mode cache and initial `down.consume()` drag handling, quieted Focus Mode headers/captions/markers and `EqualizerSummarySection`'s spec label, paired unsynced EQ caption color with its amber stamp, standardized the touch-control outer border to ink, and applied `RectangleShape` to dialog `TextButton`s.
 - Fixed slow BLE linking in `TozoBleManager`: added a 3.5s `connectGatt()` timeout with a single bounded fallback scan (preventing 20–30s hangs and infinite retry loops), reused already-connected system GATT devices before falling back to saved/bonded MACs, requested `CONNECTION_PRIORITY_HIGH` during handshake (restored to `BALANCED` after telemetry), and prioritized initial read-only telemetry queries (Battery, Active Noise, Game Mode first) with 90ms pacing while keeping writes at 180ms.
+- Fixed truncated 24-byte EQ notifications on 20-byte default BLE MTU links: requested `requestMtu(512)` before service discovery (with a 600ms fallback) and added `NotificationReassembler` with 500ms stale-buffer expiry so split EQ responses reassemble and pass checksum verification cleanly.
 
 ### Removed
 - Removed Dynamic Color and the five manual Material 3 palettes from the Settings UI and theme repository API (`ColorPalette`, `setPalette`, `setDynamicColor`).

@@ -9,13 +9,15 @@ All source lives under `app/src/main/java/com/ourkode/tozocontrol/` unless noted
 
 ```
 MainActivity
-  └─ AppPreferencesRepository          (theme/palette/haptics, SharedPreferences)
+  └─ AppPreferencesRepository          (theme/style/edition/dynamic/haptics/focus, SharedPreferences)
+  └─ AppUpdater                        (on-demand GitHub Releases APK updater, zero background polling)
   └─ TOZOControlTheme(...)
-       └─ MainNavigation               (Navigation 3 back stack)
-            ├─ MainScreen              (controls + EQ)
+       └─ MainNavigation               (Navigation 3 back stack, 3 style-aware nav shells)
+            ├─ MainScreen              (dispatches Waybill / Material 3 / Studio Deck)
+            │    ├─ MainScreenController & MainSharedState
             │    └─ MainScreenViewModel
             │         └─ TozoBleManager  ← single source of truth for device state
-            └─ SettingsScreen          (pure UI, callbacks in / values out)
+            └─ Settings hub + 5 sub-pages (Appearance, Controls & Feel, Updates, Debug, About)
 ```
 
 Everything is one-way:
@@ -28,16 +30,22 @@ Everything is one-way:
 
 | File | Role |
 |---|---|
-| `MainActivity.kt` | Entry point. Owns the single `AppPreferencesRepository` instance, applies `TOZOControlTheme`, hosts `MainNavigation`. |
-| `Navigation.kt` | `MainNavigation` composable: `rememberNavBackStack(Main)`, `NavDisplay`, `entryProvider`. Has a **legacy `isDark`/`onToggleTheme` overload** kept for compatibility — new code uses the `AppSettings` overload. |
-| `NavigationKeys.kt` | `@Serializable data object Main : NavKey` and `Settings`. Add new destinations here. |
-| `data/TozoBleManager.kt` | The hardware layer. Singleton via `getInstance(context)`. Owns the GATT connection, scan, packet framing, command queue, and every device `StateFlow`. |
-| `data/AppPreferencesRepository.kt` | Singleton over SharedPreferences (`tozo_prefs`). Exposes `settings: StateFlow<AppSettings>`; setters update prefs *and* the flow. Handles migration from the old `dark_mode` boolean. |
-| `ui/main/MainScreen.kt` | The controls + EQ surface. Also holds the top-level `PRESET_MAP` / `PRESET_NAMES` EQ preset tables and the `active_preset` / custom-gain persistence. |
+| `MainActivity.kt` | Entry point. Owns `AppPreferencesRepository` and `AppUpdater`, applies `TOZOControlTheme`, hosts `MainNavigation`. |
+| `Navigation.kt` | `MainNavigation` composable: `rememberNavBackStack(Main)`, `NavDisplay`, `entryProvider`, plus style-aware nav shells (Waybill bar/rail, Material 3 `NavigationBar`/`NavigationRail`, Studio Deck floating dock/rail). |
+| `NavigationKeys.kt` | `@Serializable` `NavKey` destinations: `Main`, `Equalizer`, `Settings`, `SettingsAppearance`, `SettingsBehavior`, `SettingsUpdates`, `SettingsDebug`, `SettingsAbout`. |
+| `data/TozoBleManager.kt` | The hardware layer. Singleton via `getInstance(context)`. Owns the GATT connection, scan, packet framing, command queue, MTU notification reassembly, and every device `StateFlow`. |
+| `data/AppPreferencesRepository.kt` | Singleton over SharedPreferences (`tozo_prefs`). Exposes `settings: StateFlow<AppSettings>` including `AppThemeMode`, `AppInterfaceStyle`, `AppAppearance`, `dynamicColorEnabled`, `amoledEnabled`, `focusModeEnabled`, `hapticEnabled`, and debug simulation. |
+| `data/OtaModels.kt` | Pure JVM-testable OTA types and helpers: SemVer comparison, HTTPS GitHub host allowlist, SHA-256 digest parsing, APK asset selector, filename sanitization, byte formatter. |
+| `data/AppUpdater.kt` | Singleton on-demand GitHub Releases updater (`OurKode/tozo-control`): HTTPS-only downloads, manual redirect validation, size/SHA-256/package/signature verification, `ConnectivityManager` per-app block detection, `FileProvider` install handoff. |
+| `ui/main/MainSharedState.kt` | Shared BLE/EQ UI state hooks, noise-mode metadata, touch-action groups, and style-aware Reset DSP / Touch Picker dialogs. |
+| `ui/main/MainScreen.kt` | Dispatches between the incumbent Dispatch Waybill screens, `Material3MainHost`, and `DeckMainHost`. Also exports `PRESET_MAP` / `PRESET_NAMES` / `FREQ_LABELS`. |
+| `ui/main/styles/Material3MainScreens.kt` | Rounded tonal Material 3 Controls, twin L/R battery cards, asymmetric 2+3 noise cards, and 10-band Canvas bar EQ. |
+| `ui/main/styles/DeckMainScreens.kt` | Studio Deck machined console Controls, 10-segment L/R battery meters, 5-key rocker bank, 2×2 touch patchbay, and 20-segment (0.5 dB half-step) LED rack EQ. |
 | `ui/main/MainScreenViewModel.kt` | Thin adapter over `TozoBleManager`: re-exports its flows as properties and enforces per-control cooldowns. |
-| `ui/settings/SettingsScreen.kt` | Theme, palette, dynamic colour, haptics. Stateless: values in, callbacks out. |
-| `theme/Theme.kt` | `TOZOControlTheme` (two overloads), `ColorScheme.toAmoled()`, `HapticFeedback.performIf()`. |
-| `theme/Color.kt`, `theme/Type.kt` | Palette constants and the Material 3 type scale. Must match `DESIGN.md`. |
+| `ui/settings/SettingsScreen.kt` | Categorized Settings Hub and 5 focused sub-pages (`Appearance`, `Controls & Feel`, `Updates`, `Debug`, `About`), rendered natively in the active Interface Style. |
+| `theme/Theme.kt` | `TOZOControlTheme`, `LocalInterfaceStyle`, Material 3 Dynamic Color overlay, rounded/bevel/square `Shapes`, and `LocalHapticFeedback` override mapping Compose types to native `VIRTUAL_KEY` / `SEGMENT_TICK`. |
+| `theme/Color.kt`, `theme/Type.kt` | Curated Light/Dark/AMOLED edition tokens (all verified >= 4.5:1 WCAG AA), tonal surface container steps, and system type ramps. |
+| `theme/StyleIcons.kt` | Shared 20dp Canvas vector icon set for navigation, Settings categories, and noise modes. |
 | `service/TozoGameModeTileService.kt` | Quick Settings tile. Uses `TozoBleManager.getInstance(context)` — never constructs its own manager. |
 | `service/TozoNoiseTileService.kt` | Quick Settings tile, same rule. |
 

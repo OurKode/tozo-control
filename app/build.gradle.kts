@@ -7,7 +7,7 @@ plugins {
 // Semantic Versioning Configuration (SemVer 2.0.0)
 // Formula: versionCode = MAJOR * 10000 + MINOR * 100 + PATCH
 val versionMajor = 1
-val versionMinor = 6
+val versionMinor = 7
 val versionPatch = 0
 
 android {
@@ -87,7 +87,7 @@ android {
 }
 
 base {
-    archivesName.set("TOZO-Control-v$versionMajor.$versionMinor.$versionPatch-AeroSound3")
+    archivesName.set("tozo-control-v$versionMajor.$versionMinor.$versionPatch")
 }
 
 

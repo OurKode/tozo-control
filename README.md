@@ -16,21 +16,16 @@ An open-source Android companion app for TOZO AeroSound 3 wireless earbuds. Comm
 
 <table>
   <tr>
-    <td align="center"><a href="docs/screenshots/controls-light.png"><img src="docs/screenshots/controls-light.png" width="220" alt="Controls screen in light theme"></a><br><sub>Controls · Light</sub></td>
-    <td align="center"><a href="docs/screenshots/equalizer-light.png"><img src="docs/screenshots/equalizer-light.png" width="220" alt="Equalizer screen in light theme"></a><br><sub>Equalizer · Light</sub></td>
-    <td align="center"><a href="docs/screenshots/settings-light.png"><img src="docs/screenshots/settings-light.png" width="220" alt="Settings screen in light theme"></a><br><sub>Settings · Light</sub></td>
+    <td align="center"><a href="docs/screenshots/waybill-controls.png"><img src="docs/screenshots/waybill-controls.png" width="210" alt="Waybill interface style on Controls screen"></a><br><sub>Waybill · Light</sub></td>
+    <td align="center"><a href="docs/screenshots/material3-controls.png"><img src="docs/screenshots/material3-controls.png" width="210" alt="Material 3 interface style on AMOLED dark"></a><br><sub>Material 3 · AMOLED</sub></td>
+    <td align="center"><a href="docs/screenshots/deck-controls.png"><img src="docs/screenshots/deck-controls.png" width="210" alt="Studio Deck interface style on Blueprint light"></a><br><sub>Studio Deck · Blueprint</sub></td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/screenshots/controls-dark.png"><img src="docs/screenshots/controls-dark.png" width="220" alt="Controls screen in dark theme"></a><br><sub>Controls · Dark</sub></td>
-    <td align="center"><a href="docs/screenshots/controls-amoled.png"><img src="docs/screenshots/controls-amoled.png" width="220" alt="Controls screen in AMOLED theme"></a><br><sub>Controls · AMOLED</sub></td>
-    <td align="center"><a href="docs/screenshots/settings-dark.png"><img src="docs/screenshots/settings-dark.png" width="220" alt="Settings screen in dark theme"></a><br><sub>Settings · Dark</sub></td>
+    <td align="center"><a href="docs/screenshots/deck-equalizer.png"><img src="docs/screenshots/deck-equalizer.png" width="210" alt="Studio Deck 20-segment 0.5 dB LED equalizer rack"></a><br><sub>EQ Rack · Archive AMOLED</sub></td>
+    <td align="center"><a href="docs/screenshots/settings-appearance.png"><img src="docs/screenshots/settings-appearance.png" width="210" alt="Appearance settings with wireframe style previews"></a><br><sub>Settings · Appearance</sub></td>
+    <td></td>
   </tr>
 </table>
-
-<p align="center">
-  <a href="docs/screenshots/workspace-wide-light.png"><img src="docs/screenshots/workspace-wide-light.png" width="760" alt="Wide two-column Controls and Equalizer workspace"></a>
-  <br><sub>Wide workspace · Controls + Equalizer</sub>
-</p>
 
 ---
 
@@ -41,8 +36,11 @@ An open-source Android companion app for TOZO AeroSound 3 wireless earbuds. Comm
 - Noise isolation profiles: Switch between Active Noise Cancellation (ANC), Transparency, Leisure, Wind Reduction, and Normal modes.
 - Quick Settings Tiles: Toggle Low Latency Game Mode and cycle Noise Control profiles directly from the Android notification shade.
 - Low-latency mode: Toggles the 45 ms synchronous transmission buffer for gaming and video playback.
-- Dispatch Waybill interface: Edge-to-edge ruled layout with a fixed waybill telemetry strip, bottom navigation on phones, and a navigation rail plus two-column Controls/Equalizer workspace on tablets and landscape screens. Supports System/Light/Dark themes, AMOLED true black, an opt-in Focus Mode that hides telemetry, previews, and helper captions for a quieter function-first UI, and haptic feedback controls.
-- Lightweight footprint: Optimized release APK (~1.1 MB / < 1.5 MB) via R8 full-mode bytecode and resource shrinking.
+- Three full interface styles: Switch the entire layout, navigation bar, switches, shapes, typography, and equalizer presentation in **Settings → Appearance → Interface style** between **Waybill** (flat ruled 0dp sheet), **Material 3** (rounded tonal cards, asymmetric 2+3 noise cards, pill nav, optional Android 12+ Dynamic Color), and **Studio Deck** (machined 4dp console wells, 10-segment battery meters, 2×2 touch patchbay, 20-segment 0.5 dB LED rack EQ, floating dock).
+- Five WCAG AA color editions: **Waybill**, **Blueprint**, **Archive**, **Studio**, and **Monograph**, each with Light, Dark, and true-black AMOLED `#000000` modes, plus an opt-in **Focus Mode**.
+- Organized Settings hub: Categorized into **Appearance**, **Controls & Feel**, **Updates**, **Debug** (debug builds only), and **About** sub-pages.
+- On-demand GitHub Releases updates: Checks `OurKode/tozo-control` only when tapped (zero background polling), downloads APKs over allowlisted HTTPS GitHub hosts, verifies file size, SHA-256 digest (when provided), package ID, and signing key compatibility, and hands off install via a cache-scoped `FileProvider`.
+- Lightweight footprint: Optimized release APK (~1.25 MB / < 1.5 MB) via R8 full-mode bytecode and resource shrinking.
 - Command rate limiting: Cooldown buffers prevent packet congestion and DSP register freeze during rapid toggling.
 
 ---
@@ -126,21 +124,30 @@ When applying a custom EQ curve or preset, a 24-byte packet is constructed and s
 ./gradlew assembleRelease
 ```
 The output APK is generated at:
-`app/build/outputs/apk/release/TOZO-Control-v1.6.0-AeroSound3-release.apk`
-*(Note: release signing is supplied locally and is not hardcoded to a debug keystore. Release builds exclude the debug simulator code and the Settings → DEBUG section.)*
+`app/build/outputs/apk/release/tozo-control-v1.7.0-release.apk`
+*(Note: release signing must stay consistent across published GitHub releases so in-app OTA upgrades pass Android's signing key check. Release builds exclude the debug simulator code and the Settings → Debug section.)*
 
 ### Build Debug APK
 ```bash
 ./gradlew assembleDebug
 ```
 The output APK is generated at:
-`app/build/outputs/apk/debug/TOZO-Control-v1.6.0-AeroSound3-debug.apk`
-Debug builds add **Settings → DEBUG → SIMULATE EARBUD**, which fakes a linked AeroSound 3 for UI and workflow testing without Bluetooth hardware. Toggle it off to return to real BLE.
+`app/build/outputs/apk/debug/tozo-control-v1.7.0-debug.apk`
+Debug builds add **Settings → Debug → Simulate Earbud**, which fakes a linked AeroSound 3 for UI and workflow testing without Bluetooth hardware. Toggle it off to return to real BLE.
 
 ### Install to Device via ADB
 ```bash
-adb install -r app/build/outputs/apk/release/TOZO-Control-v1.6.0-AeroSound3-release.apk
+adb install -r app/build/outputs/apk/release/tozo-control-v1.7.0-release.apk
 ```
+
+---
+
+## Permissions & Privacy
+
+No analytics, ads, crash reporters, or background polling exist in this app.
+- `BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT` (and legacy Bluetooth/location on Android 11 and below): direct local BLE GATT communication with the earbuds.
+- `INTERNET` and `ACCESS_NETWORK_STATE`: used only when you tap **Settings → Updates → Check for updates** to query GitHub Releases (`OurKode/tozo-control`) and detect if Android blocked per-app network access.
+- `REQUEST_INSTALL_PACKAGES`: hands the verified downloaded APK to the Android package installer after you grant install permission.
 
 ---
 
