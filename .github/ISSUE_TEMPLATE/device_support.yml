@@ -1,0 +1,53 @@
+name: Device support request
+description: Share BLE logs or request support for another TOZO earbud model.
+labels: ["enhancement", "help wanted"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Community captures help add support for models beyond AeroSound 3 (such as NC2, NC7, NC9, T10, T12, Golden X1, HT2, or Open Buds).
+  - type: input
+    id: model
+    attributes:
+      label: Earbud model
+      placeholder: TOZO NC9 (2024)
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version (if known)
+      placeholder: v1.0.2
+    validations:
+      required: false
+  - type: dropdown
+    id: connection_result
+    attributes:
+      label: What happens when you tap Connect?
+      options:
+        - Connects and reads telemetry normally
+        - Connects, some controls do not respond
+        - Finds device, fails to connect
+        - Does not find device during scan
+        - Have not tested yet
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Working and broken features
+      description: List which controls work (battery, ANC, Transparency, Game Mode, EQ, touch remap).
+      placeholder: |
+        - Battery: works
+        - ANC: switches to wrong mode
+        - EQ: no change
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: BLE logs or packet capture
+      description: Paste `adb logcat -s TozoBleManager` output or link a Bluetooth HCI snoop log (strip personal MAC addresses if preferred).
+      render: shell
+    validations:
+      required: false

@@ -1,0 +1,77 @@
+name: Bug report
+description: Report a bug in TOZO Control (BLE, EQ, ANC, UI, or OTA updates).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Include your device details and reproduction steps so we can fix it quickly.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected instead.
+      placeholder: Opening Equalizer in Material 3 mode...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings -> Appearance -> ...
+        2. Tap ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      description: Found under Settings -> About.
+      placeholder: v1.7.0
+    validations:
+      required: true
+  - type: input
+    id: earbud
+    attributes:
+      label: Earbud model and firmware
+      description: Firmware version is shown once linked in Controls.
+      placeholder: TOZO AeroSound 3 (FW v0.0.6)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone model and Android version
+      placeholder: Pixel 8 / Android 15
+    validations:
+      required: true
+  - type: dropdown
+    id: interface_style
+    attributes:
+      label: Interface style
+      options:
+        - Waybill
+        - Material 3
+        - Studio Deck
+        - Not sure / all styles
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots (optional)
+      description: For BLE bugs, paste output from `adb logcat -s TozoBleManager` or attach screenshots.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I checked existing issues for duplicates.
+          required: true
+        - label: I confirmed this issue happens on the latest release.
+          required: false

@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a new feature or improvement for TOZO Control.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TOZO Control stays lightweight, local-only, and free of tracking or ads. Describe the real problem your idea solves.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Controls / Noise modes
+        - Equalizer / Presets
+        - Touch controls
+        - UI / Appearance / Settings
+        - Quick Settings Tiles
+        - OTA Updates
+        - BLE / Hardware protocol
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      placeholder: I switch between two custom EQ curves often and want a faster way...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      placeholder: Add ...
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context (optional)
+      placeholder: References, mockups, or constraints.
+    validations:
+      required: false

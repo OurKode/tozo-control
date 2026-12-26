@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: BLE Protocol Reference
+    url: https://github.com/OurKode/tozo-control#reverse-engineered-ble-protocol-specification
+    about: Check documented GATT UUIDs and packet opcodes before filing a protocol issue.
+  - name: Contributing Guidelines
+    url: https://github.com/OurKode/tozo-control/blob/main/CONTRIBUTING.md
+    about: Learn how to contribute code, test changes, or capture TOZO device logs.
