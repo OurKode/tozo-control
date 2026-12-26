@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ourkode.tozocontrol.data.AppPreferencesRepository
 import com.ourkode.tozocontrol.data.AppThemeMode
+import com.ourkode.tozocontrol.data.AppUpdater
 import com.ourkode.tozocontrol.theme.TOZOControlTheme
 
 class MainActivity : ComponentActivity() {
@@ -23,10 +24,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val prefsRepo = AppPreferencesRepository.getInstance(applicationContext)
+        val appUpdater = AppUpdater.getInstance(applicationContext)
 
         enableEdgeToEdge()
         setContent {
             val settings by prefsRepo.settings.collectAsStateWithLifecycle()
+            val otaState by appUpdater.state.collectAsStateWithLifecycle()
             val isSystemDark = isSystemInDarkTheme()
             val isDark = when (settings.themeMode) {
                 AppThemeMode.SYSTEM -> isSystemDark
@@ -44,6 +47,9 @@ class MainActivity : ComponentActivity() {
 
             TOZOControlTheme(
                 themeMode = settings.themeMode,
+                interfaceStyle = settings.interfaceStyle,
+                appearance = settings.appearance,
+                dynamicColorEnabled = settings.dynamicColorEnabled,
                 amoledEnabled = settings.amoledEnabled,
                 hapticEnabled = settings.hapticEnabled,
                 focusModeEnabled = settings.focusModeEnabled
@@ -54,11 +60,33 @@ class MainActivity : ComponentActivity() {
                 ) {
                     MainNavigation(
                         appSettings = settings,
+                        otaState = otaState,
+                        onInterfaceStyleChange = { prefsRepo.setInterfaceStyle(it) },
                         onThemeModeChange = { prefsRepo.setThemeMode(it) },
+                        onAppearanceChange = { prefsRepo.setAppearance(it) },
+                        onDynamicColorChange = { prefsRepo.setDynamicColorEnabled(it) },
                         onAmoledChange = { prefsRepo.setAmoledEnabled(it) },
                         onHapticChange = { prefsRepo.setHapticEnabled(it) },
                         onFocusModeChange = { prefsRepo.setFocusModeEnabled(it) },
-                        onSimulationChange = { prefsRepo.setDebugSimulationEnabled(it) }
+                        onSimulationChange = { prefsRepo.setDebugSimulationEnabled(it) },
+                        onCheckUpdate = { appUpdater.checkForUpdate() },
+                        onDownloadUpdate = { appUpdater.downloadAndVerify(it) },
+                        onCancelUpdate = { appUpdater.cancelDownload() },
+                        onInstallUpdate = { appUpdater.installApk(it) },
+                        onDiscardUpdate = { appUpdater.discardDownloadedApk() },
+                        onDismissUpdateResult = { appUpdater.dismissResult() },
+                        canRequestPackageInstalls = { appUpdater.canRequestPackageInstalls() },
+                        onOpenInstallPermission = {
+                            runCatching { startActivity(appUpdater.createInstallUnknownAppsIntent()) }
+                        },
+                        onOpenAppSettings = {
+                            runCatching { startActivity(appUpdater.createAppInfoIntent()) }
+                        },
+                        onOpenReleasePage = { url ->
+                            appUpdater.createReleasePageIntent(url)?.let { intent ->
+                                runCatching { startActivity(intent) }
+                            }
+                        }
                     )
                 }
             }

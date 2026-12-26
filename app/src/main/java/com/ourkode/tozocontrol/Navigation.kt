@@ -1,11 +1,12 @@
 package com.ourkode.tozocontrol
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -21,18 +22,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -46,9 +51,17 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.ourkode.tozocontrol.data.AppAppearance
+import com.ourkode.tozocontrol.data.AppInterfaceStyle
 import com.ourkode.tozocontrol.data.AppSettings
 import com.ourkode.tozocontrol.data.AppThemeMode
+import com.ourkode.tozocontrol.data.OtaUiState
+import com.ourkode.tozocontrol.data.ReleaseInfo
+import com.ourkode.tozocontrol.theme.LocalFocusMode
 import com.ourkode.tozocontrol.theme.LocalHapticEnabled
+import com.ourkode.tozocontrol.theme.LocalInterfaceStyle
+import com.ourkode.tozocontrol.theme.UiIcon
+import com.ourkode.tozocontrol.theme.UiVectorIcon
 import com.ourkode.tozocontrol.theme.WaybillLabelStyle
 import com.ourkode.tozocontrol.theme.WaybillTheme
 import com.ourkode.tozocontrol.theme.animateWaybillColor
@@ -58,39 +71,64 @@ import com.ourkode.tozocontrol.ui.main.MainDestination
 import com.ourkode.tozocontrol.ui.main.MainScreen
 import com.ourkode.tozocontrol.ui.main.MainScreenViewModel
 import com.ourkode.tozocontrol.ui.main.rememberMainScreenController
+import com.ourkode.tozocontrol.ui.settings.SettingsAboutScreen
+import com.ourkode.tozocontrol.ui.settings.SettingsAppearanceScreen
+import com.ourkode.tozocontrol.ui.settings.SettingsBehaviorScreen
+import com.ourkode.tozocontrol.ui.settings.SettingsDebugScreen
 import com.ourkode.tozocontrol.ui.settings.SettingsScreen
-
-private enum class WaybillNavIcon {
-    CONTROLS,
-    EQUALIZER,
-    SETTINGS
-}
+import com.ourkode.tozocontrol.ui.settings.SettingsUpdatesScreen
+import java.io.File
 
 private data class TopDestination(
     val key: NavKey,
     val label: String,
-    val icon: WaybillNavIcon
+    val m3Label: String,
+    val deckLabel: String,
+    val deckRailLabel: String,
+    val icon: UiIcon
 )
 
 private val TOP_DESTINATIONS = listOf(
-    TopDestination(Main, "CONTROLS", WaybillNavIcon.CONTROLS),
-    TopDestination(Equalizer, "EQUALIZER", WaybillNavIcon.EQUALIZER),
-    TopDestination(Settings, "SETTINGS", WaybillNavIcon.SETTINGS)
+    TopDestination(Main, "CONTROLS", "Controls", "CONTROLS", "CTRL", UiIcon.CONTROLS),
+    TopDestination(Equalizer, "EQUALIZER", "Equalizer", "EQ", "EQ", UiIcon.EQUALIZER),
+    TopDestination(Settings, "SETTINGS", "Settings", "SETTINGS", "SET", UiIcon.SETTINGS)
 )
+
+private fun NavKey.isSettingsRoute(): Boolean = this == Settings ||
+    this == SettingsAppearance ||
+    this == SettingsBehavior ||
+    this == SettingsUpdates ||
+    this == SettingsDebug ||
+    this == SettingsAbout
 
 @Composable
 fun MainNavigation(
     appSettings: AppSettings,
+    otaState: OtaUiState = OtaUiState.Idle,
+    onInterfaceStyleChange: (AppInterfaceStyle) -> Unit = {},
     onThemeModeChange: (AppThemeMode) -> Unit,
+    onAppearanceChange: (AppAppearance) -> Unit = {},
+    onDynamicColorChange: (Boolean) -> Unit = {},
     onAmoledChange: (Boolean) -> Unit,
     onHapticChange: (Boolean) -> Unit,
     onFocusModeChange: (Boolean) -> Unit,
-    onSimulationChange: (Boolean) -> Unit
+    onSimulationChange: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit = {},
+    onDownloadUpdate: (ReleaseInfo) -> Unit = {},
+    onCancelUpdate: () -> Unit = {},
+    onInstallUpdate: (File) -> Unit = {},
+    onDiscardUpdate: () -> Unit = {},
+    onDismissUpdateResult: () -> Unit = {},
+    canRequestPackageInstalls: () -> Boolean = { true },
+    onOpenInstallPermission: () -> Unit = {},
+    onOpenAppSettings: () -> Unit = {},
+    onOpenReleasePage: (String) -> Unit = {}
 ) {
     val backStack = rememberNavBackStack(Main)
     val viewModel: MainScreenViewModel = viewModel()
     val controller = rememberMainScreenController(viewModel)
     val wb = WaybillTheme.colors
+    val interfaceStyle = LocalInterfaceStyle.current
 
     LaunchedEffect(appSettings.debugSimulationEnabled) {
         viewModel.setSimulationEnabled(appSettings.debugSimulationEnabled)
@@ -105,6 +143,12 @@ fun MainNavigation(
         }
     }
 
+    fun pushRoute(key: NavKey) {
+        if (backStack.lastOrNull() != key) {
+            backStack.add(key)
+        }
+    }
+
     fun navigateBack() {
         if (backStack.size > 1) {
             backStack.removeLastOrNull()
@@ -114,11 +158,10 @@ fun MainNavigation(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(wb.paper)) {
-        // Rail needs 600dp; the side-by-side workspace only gets enough room for
-        // both panes at expanded width (840dp) without clipping controls.
         val useRail = maxWidth >= 600.dp
         val showTwoPane = maxWidth >= 840.dp
         val currentKey = backStack.lastOrNull() ?: Main
+        val activeTopKey = if (currentKey.isSettingsRoute()) Settings else currentKey
 
         val navEntries = entryProvider {
             entry<Main> {
@@ -143,16 +186,61 @@ fun MainNavigation(
             }
             entry<Settings> {
                 SettingsScreen(
-                    currentThemeMode = appSettings.themeMode,
-                    isAmoledEnabled = appSettings.amoledEnabled,
-                    isHapticEnabled = appSettings.hapticEnabled,
-                    isFocusModeEnabled = appSettings.focusModeEnabled,
-                    isSimulationEnabled = appSettings.debugSimulationEnabled,
+                    settings = appSettings,
+                    otaState = otaState,
+                    onOpenSection = { pushRoute(it) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<SettingsAppearance> {
+                SettingsAppearanceScreen(
+                    settings = appSettings,
+                    onInterfaceStyleChange = onInterfaceStyleChange,
                     onThemeModeChange = onThemeModeChange,
+                    onAppearanceChange = onAppearanceChange,
+                    onDynamicColorChange = onDynamicColorChange,
                     onAmoledChange = onAmoledChange,
-                    onHapticChange = onHapticChange,
+                    onBack = { navigateBack() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<SettingsBehavior> {
+                SettingsBehaviorScreen(
+                    settings = appSettings,
                     onFocusModeChange = onFocusModeChange,
+                    onHapticChange = onHapticChange,
+                    onBack = { navigateBack() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<SettingsUpdates> {
+                SettingsUpdatesScreen(
+                    otaState = otaState,
+                    onCheckUpdate = onCheckUpdate,
+                    onDownloadUpdate = onDownloadUpdate,
+                    onCancelUpdate = onCancelUpdate,
+                    onInstallUpdate = onInstallUpdate,
+                    onDiscardUpdate = onDiscardUpdate,
+                    onDismissUpdateResult = onDismissUpdateResult,
+                    canRequestPackageInstalls = canRequestPackageInstalls,
+                    onOpenInstallPermission = onOpenInstallPermission,
+                    onOpenAppSettings = onOpenAppSettings,
+                    onOpenReleasePage = onOpenReleasePage,
+                    onBack = { navigateBack() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<SettingsDebug> {
+                SettingsDebugScreen(
+                    settings = appSettings,
                     onSimulationChange = onSimulationChange,
+                    onBack = { navigateBack() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<SettingsAbout> {
+                SettingsAboutScreen(
+                    onBack = { navigateBack() },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -167,16 +255,28 @@ fun MainNavigation(
                     .navigationBarsPadding()
                     .displayCutoutPadding()
             ) {
-                WaybillRail(
-                    currentKey = currentKey,
-                    onSelect = { navigateTop(it) }
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(1.dp)
-                        .background(wb.ink)
-                )
+                when (interfaceStyle) {
+                    AppInterfaceStyle.MATERIAL3 -> Material3Rail(
+                        currentKey = activeTopKey,
+                        onSelect = { navigateTop(it) }
+                    )
+                    AppInterfaceStyle.DECK -> DeckRail(
+                        currentKey = activeTopKey,
+                        onSelect = { navigateTop(it) }
+                    )
+                    AppInterfaceStyle.WAYBILL -> {
+                        WaybillRail(
+                            currentKey = activeTopKey,
+                            onSelect = { navigateTop(it) }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(1.dp)
+                                .background(wb.ink)
+                        )
+                    }
+                }
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     NavDisplay(
                         backStack = backStack,
@@ -184,6 +284,29 @@ fun MainNavigation(
                         entryProvider = navEntries
                     )
                 }
+            }
+        } else if (interfaceStyle == AppInterfaceStyle.DECK) {
+            // Floating inset machined dock overlays the padded content bottom
+            Box(modifier = Modifier.fillMaxSize().background(wb.paper)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                ) {
+                    NavDisplay(
+                        backStack = backStack,
+                        onBack = { navigateBack() },
+                        entryProvider = navEntries
+                    )
+                }
+                DeckFloatingDock(
+                    currentKey = activeTopKey,
+                    onSelect = { navigateTop(it) },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                )
             }
         } else {
             Column(modifier = Modifier.fillMaxSize().background(wb.paper)) {
@@ -199,14 +322,24 @@ fun MainNavigation(
                         entryProvider = navEntries
                     )
                 }
-                WaybillBottomBar(
-                    currentKey = currentKey,
-                    onSelect = { navigateTop(it) }
-                )
+                when (interfaceStyle) {
+                    AppInterfaceStyle.MATERIAL3 -> Material3BottomBar(
+                        currentKey = activeTopKey,
+                        onSelect = { navigateTop(it) }
+                    )
+                    else -> WaybillBottomBar(
+                        currentKey = activeTopKey,
+                        onSelect = { navigateTop(it) }
+                    )
+                }
             }
         }
     }
 }
+
+// ============================================================
+// Style 1: Dispatch Waybill Navigation Shell
+// ============================================================
 
 @Composable
 private fun WaybillBottomBar(
@@ -224,7 +357,7 @@ private fun WaybillBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                .height(IntrinsicSize.Min)
                 .selectableGroup()
         ) {
             TOP_DESTINATIONS.forEach { destination ->
@@ -305,15 +438,16 @@ private fun WaybillNavCell(
                 }
             )
             .semantics {
-                contentDescription = "${destination.label.lowercase().replaceFirstChar { it.uppercase() }} screen"
+                contentDescription = "${destination.m3Label} screen"
             }
             .padding(horizontal = 6.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        WaybillNavIcon(
-            type = destination.icon,
+        UiVectorIcon(
+            icon = destination.icon,
             color = fg,
+            squareCaps = true,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.height(5.dp))
@@ -330,99 +464,227 @@ private fun WaybillNavCell(
     }
 }
 
+// ============================================================
+// Style 2: Material 3 Navigation Shell (pill indicator)
+// ============================================================
+
 @Composable
-private fun WaybillNavIcon(
-    type: WaybillNavIcon,
-    color: Color,
+private fun Material3BottomBar(
+    currentKey: NavKey,
+    onSelect: (NavKey) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val hapticEnabled = LocalHapticEnabled.current
+    val focusMode = LocalFocusMode.current
+    val scheme = MaterialTheme.colorScheme
+    val itemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = if (focusMode) scheme.onBackground else scheme.onSecondaryContainer,
+        selectedTextColor = if (focusMode) scheme.onBackground else scheme.onSurface,
+        indicatorColor = if (focusMode) scheme.surfaceContainerHighest else scheme.secondaryContainer,
+        unselectedIconColor = scheme.onSurfaceVariant,
+        unselectedTextColor = scheme.onSurfaceVariant
+    )
+    NavigationBar(containerColor = scheme.surfaceContainer) {
+        TOP_DESTINATIONS.forEach { dest ->
+            val selected = currentKey == dest.key
+            NavigationBarItem(
+                selected = selected,
+                onClick = {
+                    haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
+                    onSelect(dest.key)
+                },
+                colors = itemColors,
+                icon = {
+                    UiVectorIcon(
+                        icon = dest.icon,
+                        color = if (selected) itemColors.selectedIconColor else itemColors.unselectedIconColor,
+                        squareCaps = false,
+                        modifier = Modifier.size(22.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        text = dest.m3Label,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun Material3Rail(
+    currentKey: NavKey,
+    onSelect: (NavKey) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val hapticEnabled = LocalHapticEnabled.current
+    val focusMode = LocalFocusMode.current
+    val scheme = MaterialTheme.colorScheme
+    val itemColors = NavigationRailItemDefaults.colors(
+        selectedIconColor = if (focusMode) scheme.onBackground else scheme.onSecondaryContainer,
+        selectedTextColor = if (focusMode) scheme.onBackground else scheme.onSurface,
+        indicatorColor = if (focusMode) scheme.surfaceContainerHighest else scheme.secondaryContainer,
+        unselectedIconColor = scheme.onSurfaceVariant,
+        unselectedTextColor = scheme.onSurfaceVariant
+    )
+    NavigationRail(containerColor = scheme.surfaceContainer) {
+        Spacer(modifier = Modifier.height(12.dp))
+        TOP_DESTINATIONS.forEach { dest ->
+            val selected = currentKey == dest.key
+            NavigationRailItem(
+                selected = selected,
+                onClick = {
+                    haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
+                    onSelect(dest.key)
+                },
+                colors = itemColors,
+                icon = {
+                    UiVectorIcon(
+                        icon = dest.icon,
+                        color = if (selected) itemColors.selectedIconColor else itemColors.unselectedIconColor,
+                        squareCaps = false,
+                        modifier = Modifier.size(22.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        text = dest.m3Label,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1
+                    )
+                }
+            )
+        }
+    }
+}
+
+// ============================================================
+// Style 3: Studio Deck Floating Dock & Slim Rail
+// ============================================================
+
+@Composable
+private fun DeckFloatingDock(
+    currentKey: NavKey,
+    onSelect: (NavKey) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val stroke = 1.8.dp.toPx()
-        when (type) {
-            WaybillNavIcon.CONTROLS -> {
-                // Three hard-edged fader rails with square outlined knobs on one 20dp grid.
-                val w = size.width
-                val h = size.height
-                val ys = listOf(h * 0.22f, h * 0.5f, h * 0.78f)
-                val knobs = listOf(w * 0.34f, w * 0.68f, w * 0.44f)
-                val knobSize = 6.dp.toPx()
-                ys.forEachIndexed { index, y ->
-                    val kx = knobs[index]
-                    val gap = knobSize / 2f
-                    drawLine(
-                        color = color,
-                        start = Offset(w * 0.08f, y),
-                        end = Offset((kx - gap).coerceAtLeast(w * 0.08f), y),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Square
+    val wb = WaybillTheme.colors
+    val focusMode = LocalFocusMode.current
+    val haptic = LocalHapticFeedback.current
+    val hapticEnabled = LocalHapticEnabled.current
+    val dockShape = RoundedCornerShape(6.dp)
+    val accent = if (focusMode) wb.ink else wb.red
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(dockShape)
+            .background(wb.paperTint)
+            .border(1.dp, wb.ink, dockShape)
+            .padding(4.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        TOP_DESTINATIONS.forEach { dest ->
+            val selected = currentKey == dest.key
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 56.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (selected) wb.ink else wb.paperTint)
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = {
+                            haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
+                            onSelect(dest.key)
+                        }
                     )
-                    drawLine(
-                        color = color,
-                        start = Offset((kx + gap).coerceAtMost(w * 0.92f), y),
-                        end = Offset(w * 0.92f, y),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Square
-                    )
-                    drawRect(
-                        color = color,
-                        topLeft = Offset(kx - gap, y - gap),
-                        size = Size(knobSize, knobSize),
-                        style = Stroke(width = stroke)
-                    )
-                }
-            }
-            WaybillNavIcon.EQUALIZER -> {
-                // Five squared fader bars drawn as equal-weight strokes.
-                val w = size.width
-                val h = size.height
-                val xs = listOf(0.14f, 0.32f, 0.5f, 0.68f, 0.86f)
-                val tops = listOf(0.42f, 0.18f, 0.52f, 0.32f, 0.46f)
-                val bottom = h * 0.86f
-                val barStroke = 2.4.dp.toPx()
-                for (i in xs.indices) {
-                    drawLine(
-                        color = color,
-                        start = Offset(w * xs[i], h * tops[i]),
-                        end = Offset(w * xs[i], bottom),
-                        strokeWidth = barStroke,
-                        cap = StrokeCap.Square
-                    )
-                }
-                drawLine(
-                    color = color,
-                    start = Offset(w * 0.08f, bottom),
-                    end = Offset(w * 0.92f, bottom),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Square
+                    .semantics { contentDescription = "${dest.m3Label} deck" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.5f)
+                        .height(3.dp)
+                        .background(if (selected) accent else wb.paperTint)
+                )
+                Spacer(modifier = Modifier.height(5.dp))
+                UiVectorIcon(
+                    icon = dest.icon,
+                    color = if (selected) wb.paper else wb.muted,
+                    squareCaps = true,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = dest.deckLabel,
+                    style = WaybillLabelStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+                    color = if (selected) wb.paper else wb.muted,
+                    maxLines = 1
                 )
             }
-            WaybillNavIcon.SETTINGS -> {
-                // Squared cog: outlined body, four square teeth, outlined hub.
-                val w = size.width
-                val h = size.height
-                val body = w * 0.62f
-                val left = (w - body) / 2f
-                val top = (h - body) / 2f
-                drawRect(
-                    color = color,
-                    topLeft = Offset(left, top),
-                    size = Size(body, body),
-                    style = Stroke(width = stroke)
+        }
+    }
+}
+
+@Composable
+private fun DeckRail(
+    currentKey: NavKey,
+    onSelect: (NavKey) -> Unit
+) {
+    val wb = WaybillTheme.colors
+    val focusMode = LocalFocusMode.current
+    val haptic = LocalHapticFeedback.current
+    val hapticEnabled = LocalHapticEnabled.current
+    val accent = if (focusMode) wb.ink else wb.red
+
+    Column(
+        modifier = Modifier
+            .width(84.dp)
+            .fillMaxHeight()
+            .background(wb.paperTint)
+            .padding(6.dp)
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        TOP_DESTINATIONS.forEach { dest ->
+            val selected = currentKey == dest.key
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (selected) wb.ink else wb.paper)
+                    .border(1.dp, if (selected) accent else wb.hairline, RoundedCornerShape(4.dp))
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = {
+                            haptic.performIf(hapticEnabled, HapticFeedbackType.LongPress)
+                            onSelect(dest.key)
+                        }
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                UiVectorIcon(
+                    icon = dest.icon,
+                    color = if (selected) wb.paper else wb.muted,
+                    squareCaps = true,
+                    modifier = Modifier.size(20.dp)
                 )
-                val tooth = 3.2.dp.toPx()
-                val toothOffset = tooth / 2f
-                val cx = w / 2f
-                val cy = h / 2f
-                drawRect(color, Offset(cx - toothOffset, top - toothOffset), Size(tooth, tooth))
-                drawRect(color, Offset(cx - toothOffset, top + body - toothOffset), Size(tooth, tooth))
-                drawRect(color, Offset(left - toothOffset, cy - toothOffset), Size(tooth, tooth))
-                drawRect(color, Offset(left + body - toothOffset, cy - toothOffset), Size(tooth, tooth))
-                val hub = 5.5.dp.toPx()
-                drawRect(
-                    color = color,
-                    topLeft = Offset(cx - hub / 2f, cy - hub / 2f),
-                    size = Size(hub, hub),
-                    style = Stroke(width = stroke)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = dest.deckRailLabel,
+                    style = WaybillLabelStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+                    color = if (selected) wb.paper else wb.muted,
+                    maxLines = 1
                 )
             }
         }

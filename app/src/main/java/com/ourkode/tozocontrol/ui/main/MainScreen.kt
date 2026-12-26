@@ -66,10 +66,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.ourkode.tozocontrol.Equalizer
 import com.ourkode.tozocontrol.Settings
+import com.ourkode.tozocontrol.data.AppInterfaceStyle
 import com.ourkode.tozocontrol.data.NoiseMode
 import com.ourkode.tozocontrol.data.TouchAction
 import com.ourkode.tozocontrol.data.TouchConfig
 import com.ourkode.tozocontrol.theme.*
+import com.ourkode.tozocontrol.ui.main.styles.DeckMainHost
+import com.ourkode.tozocontrol.ui.main.styles.Material3MainHost
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -168,25 +171,47 @@ fun MainScreen(
     val ctrl = controller ?: rememberMainScreenController(viewModel)
     val wb = WaybillTheme.colors
 
-    when {
-        showWorkspace -> {
-            WideWorkspace(
+    when (LocalInterfaceStyle.current) {
+        AppInterfaceStyle.MATERIAL3 -> {
+            Material3MainHost(
                 controller = ctrl,
-                modifier = modifier.background(wb.paper)
-            )
-        }
-        destination == MainDestination.EQUALIZER -> {
-            EqualizerScreen(
-                controller = ctrl,
-                modifier = modifier.background(wb.paper)
-            )
-        }
-        else -> {
-            ControlsScreen(
-                controller = ctrl,
+                destination = destination,
+                showWorkspace = showWorkspace,
                 onNavigate = onNavigate,
-                modifier = modifier.background(wb.paper)
+                modifier = modifier
             )
+        }
+        AppInterfaceStyle.DECK -> {
+            DeckMainHost(
+                controller = ctrl,
+                destination = destination,
+                showWorkspace = showWorkspace,
+                onNavigate = onNavigate,
+                modifier = modifier
+            )
+        }
+        AppInterfaceStyle.WAYBILL -> {
+            when {
+                showWorkspace -> {
+                    WideWorkspace(
+                        controller = ctrl,
+                        modifier = modifier.background(wb.paper)
+                    )
+                }
+                destination == MainDestination.EQUALIZER -> {
+                    EqualizerScreen(
+                        controller = ctrl,
+                        modifier = modifier.background(wb.paper)
+                    )
+                }
+                else -> {
+                    ControlsScreen(
+                        controller = ctrl,
+                        onNavigate = onNavigate,
+                        modifier = modifier.background(wb.paper)
+                    )
+                }
+            }
         }
     }
 }

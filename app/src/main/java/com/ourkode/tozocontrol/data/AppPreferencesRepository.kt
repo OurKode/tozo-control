@@ -12,11 +12,28 @@ enum class AppThemeMode(val label: String) {
     DARK("Dark")
 }
 
+enum class AppInterfaceStyle(val label: String, val summary: String) {
+    WAYBILL("Waybill", "Ruled paper sheet, flat 0dp grid, condensed type"),
+    MATERIAL3("Material 3", "Rounded tonal cards, pill nav, native Android feel"),
+    DECK("Studio Deck", "Machined rack console, dual meters, floating dock")
+}
+
+enum class AppAppearance(val label: String, val summary: String) {
+    WAYBILL("Waybill", "Thermal paper, stamp red, routing blue"),
+    BLUEPRINT("Blueprint", "Cyanotype stock, Prussian ink, cobalt stamp"),
+    ARCHIVE("Archive", "Rag vellum, espresso ink, rust stamp"),
+    STUDIO("Studio", "Anodized vellum, graphite ink, phosphor green"),
+    MONOGRAPH("Monograph", "Editorial bond, monochrome carbon ink")
+}
+
 internal const val TOZO_PREFS_NAME = "tozo_prefs"
 internal const val KEY_DEBUG_SIMULATION_ENABLED = "m3_debug_simulation_enabled"
 
 data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val interfaceStyle: AppInterfaceStyle = AppInterfaceStyle.WAYBILL,
+    val appearance: AppAppearance = AppAppearance.WAYBILL,
+    val dynamicColorEnabled: Boolean = false,
     val amoledEnabled: Boolean = false,
     val hapticEnabled: Boolean = true,
     val focusModeEnabled: Boolean = false,
@@ -35,6 +52,16 @@ internal fun resolveStoredThemeMode(rawThemeMode: String?): AppThemeMode {
         "AMOLED" -> AppThemeMode.DARK
         else -> AppThemeMode.SYSTEM
     }
+}
+
+internal fun resolveStoredInterfaceStyle(rawStyle: String?): AppInterfaceStyle {
+    return AppInterfaceStyle.entries.firstOrNull { it.name == rawStyle }
+        ?: AppInterfaceStyle.WAYBILL
+}
+
+internal fun resolveStoredAppearance(rawAppearance: String?): AppAppearance {
+    return AppAppearance.entries.firstOrNull { it.name == rawAppearance }
+        ?: AppAppearance.WAYBILL
 }
 
 internal fun isLegacyAmoledTheme(rawThemeMode: String?): Boolean = rawThemeMode == "AMOLED"
@@ -66,6 +93,9 @@ class AppPreferencesRepository private constructor(context: Context) {
                 .apply()
         }
 
+        val interfaceStyle = resolveStoredInterfaceStyle(prefs.getString(KEY_INTERFACE_STYLE, null))
+        val appearance = resolveStoredAppearance(prefs.getString(KEY_APPEARANCE, null))
+        val dynamicColorEnabled = prefs.getBoolean(KEY_DYNAMIC_COLOR_ENABLED, false)
         val hapticEnabled = prefs.getBoolean(KEY_HAPTIC_ENABLED, true)
         val focusModeEnabled = prefs.getBoolean(KEY_FOCUS_MODE_ENABLED, false)
         val debugSimulationEnabled = SimulationProvider.SUPPORTED &&
@@ -73,6 +103,9 @@ class AppPreferencesRepository private constructor(context: Context) {
 
         return AppSettings(
             themeMode = themeMode,
+            interfaceStyle = interfaceStyle,
+            appearance = appearance,
+            dynamicColorEnabled = dynamicColorEnabled,
             amoledEnabled = amoledEnabled,
             hapticEnabled = hapticEnabled,
             focusModeEnabled = focusModeEnabled,
@@ -86,6 +119,21 @@ class AppPreferencesRepository private constructor(context: Context) {
             .putBoolean("dark_mode", mode == AppThemeMode.DARK)
             .apply()
         _settings.value = _settings.value.copy(themeMode = mode)
+    }
+
+    fun setInterfaceStyle(style: AppInterfaceStyle) {
+        prefs.edit().putString(KEY_INTERFACE_STYLE, style.name).apply()
+        _settings.value = _settings.value.copy(interfaceStyle = style)
+    }
+
+    fun setAppearance(appearance: AppAppearance) {
+        prefs.edit().putString(KEY_APPEARANCE, appearance.name).apply()
+        _settings.value = _settings.value.copy(appearance = appearance)
+    }
+
+    fun setDynamicColorEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR_ENABLED, enabled).apply()
+        _settings.value = _settings.value.copy(dynamicColorEnabled = enabled)
     }
 
     fun setAmoledEnabled(enabled: Boolean) {
@@ -111,6 +159,9 @@ class AppPreferencesRepository private constructor(context: Context) {
 
     companion object {
         private const val KEY_THEME_MODE = "m3_theme_mode"
+        private const val KEY_INTERFACE_STYLE = "m3_interface_style"
+        private const val KEY_APPEARANCE = "m3_appearance"
+        private const val KEY_DYNAMIC_COLOR_ENABLED = "m3_dynamic_color_enabled"
         private const val KEY_AMOLED_ENABLED = "m3_amoled_enabled"
         private const val KEY_HAPTIC_ENABLED = "m3_haptic_enabled"
         private const val KEY_FOCUS_MODE_ENABLED = "m3_focus_mode_enabled"
