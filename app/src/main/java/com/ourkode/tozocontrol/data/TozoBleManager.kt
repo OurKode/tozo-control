@@ -59,12 +59,70 @@ data class TouchConfig(
     val rightLong: TouchAction = TouchAction.VOLUME_UP
 )
 
+internal class NotificationReassembler(
+    private val timeoutMs: Long = 500L,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() }
+) {
+    private var buffer = ByteArray(0)
+    private var expectedLength = 0
+    private var lastChunkAt = 0L
+
+    @Synchronized
+    fun clear() {
+        buffer = ByteArray(0)
+        expectedLength = 0
+        lastChunkAt = 0L
+    }
+
+    @Synchronized
+    fun feed(chunk: ByteArray): ByteArray? {
+        if (chunk.isEmpty()) return null
+        val now = nowProvider()
+
+        if (expectedLength > 0 && now - lastChunkAt > timeoutMs) {
+            clear()
+        }
+
+        if (expectedLength > 0) {
+            val combined = ByteArray(buffer.size + chunk.size)
+            System.arraycopy(buffer, 0, combined, 0, buffer.size)
+            System.arraycopy(chunk, 0, combined, buffer.size, chunk.size)
+            lastChunkAt = now
+            return if (combined.size >= expectedLength) {
+                val packet = combined.copyOfRange(0, expectedLength)
+                clear()
+                packet
+            } else {
+                buffer = combined
+                null
+            }
+        }
+
+        if (chunk.size < 4) {
+            return chunk
+        }
+
+        val payloadLen = chunk[2].toInt() and 0xFF
+        val totalLen = 3 + payloadLen + 1
+        if (totalLen in 4..64 && chunk.size < totalLen) {
+            buffer = chunk.copyOf()
+            expectedLength = totalLen
+            lastChunkAt = now
+            return null
+        }
+
+        return chunk
+    }
+}
+
 @SuppressLint("MissingPermission")
 class TozoBleManager(private val context: Context) {
 
     companion object {
         const val TAG = "TozoBleManager"
         private const val GATT_CONNECT_TIMEOUT_MS = 3500L
+        private const val MTU_REQUEST_SIZE = 512
+        private const val MTU_TIMEOUT_MS = 600L
         private const val READ_GAP_MS = 90L
         private const val WRITE_GAP_MS = 180L
 
@@ -159,10 +217,14 @@ class TozoBleManager(private val context: Context) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var scanTimeoutJob: Job? = null
     private var connectTimeoutJob: Job? = null
+    private var mtuTimeoutJob: Job? = null
     private var bootNoiseJob: Job? = null
     private var verifyGameJob: Job? = null
+    private val rxReassembler = NotificationReassembler()
     @Volatile
     private var hasTriedScanInAttempt = false
+    @Volatile
+    private var discoveryStarted = false
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -425,6 +487,9 @@ class TozoBleManager(private val context: Context) {
         if (enabled) {
             stopScan()
             cancelConnectTimeout()
+            cancelMtuTimeout()
+            discoveryStarted = false
+            rxReassembler.clear()
             telemetryJob?.cancel()
             telemetryJob = null
             bootNoiseJob?.cancel()
@@ -615,12 +680,27 @@ class TozoBleManager(private val context: Context) {
         connectTimeoutJob = null
     }
 
+    private fun cancelMtuTimeout() {
+        mtuTimeoutJob?.cancel()
+        mtuTimeoutJob = null
+    }
+
+    private fun startServiceDiscoveryOnce(gatt: BluetoothGatt?) {
+        if (gatt == null || gatt !== bluetoothGatt || discoveryStarted) return
+        discoveryStarted = true
+        cancelMtuTimeout()
+        gatt.discoverServices()
+    }
+
     private fun connectToDevice(device: BluetoothDevice) {
         val displayName = device.name ?: _connectedDeviceName.value
         _statusText.value = "Connecting to $displayName..."
         Log.w(TAG, "Connecting to ${device.address}")
 
         cancelConnectTimeout()
+        cancelMtuTimeout()
+        discoveryStarted = false
+        rxReassembler.clear()
         try {
             try {
                 bluetoothGatt?.disconnect()
@@ -669,6 +749,9 @@ class TozoBleManager(private val context: Context) {
         }
         stopScan()
         cancelConnectTimeout()
+        cancelMtuTimeout()
+        discoveryStarted = false
+        rxReassembler.clear()
         telemetryJob?.cancel()
         telemetryJob = null
         bootNoiseJob?.cancel()
@@ -701,6 +784,9 @@ class TozoBleManager(private val context: Context) {
             }
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 cancelConnectTimeout()
+                cancelMtuTimeout()
+                discoveryStarted = false
+                rxReassembler.clear()
                 Log.w(TAG, "onConnectionStateChange failed status: $status")
                 val wasConnecting = _isConnecting.value
                 try {
@@ -734,14 +820,32 @@ class TozoBleManager(private val context: Context) {
 
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 cancelConnectTimeout()
-                Log.w(TAG, "GATT Connected! Requesting high priority and discovering services...")
+                cancelMtuTimeout()
+                discoveryStarted = false
+                rxReassembler.clear()
+                Log.w(TAG, "GATT Connected! Requesting high priority and MTU...")
                 _statusText.value = "Connecting services..."
                 try {
                     gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                 } catch (_: Exception) {}
-                gatt?.discoverServices()
+                val mtuRequested = try {
+                    gatt?.requestMtu(MTU_REQUEST_SIZE) == true
+                } catch (_: Exception) {
+                    false
+                }
+                if (mtuRequested) {
+                    mtuTimeoutJob = scope.launch {
+                        delay(MTU_TIMEOUT_MS)
+                        startServiceDiscoveryOnce(gatt)
+                    }
+                } else {
+                    startServiceDiscoveryOnce(gatt)
+                }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 cancelConnectTimeout()
+                cancelMtuTimeout()
+                discoveryStarted = false
+                rxReassembler.clear()
                 Log.w(TAG, "GATT Disconnected")
                 _isConnecting.value = false
                 _isConnected.value = false
@@ -755,6 +859,12 @@ class TozoBleManager(private val context: Context) {
                 bluetoothGatt = null
                 writeChar = null
             }
+        }
+
+        override fun onMtuChanged(gatt: BluetoothGatt?, mtu: Int, status: Int) {
+            if (gatt !== bluetoothGatt) return
+            Log.w(TAG, "MTU changed: mtu=$mtu status=$status")
+            startServiceDiscoveryOnce(gatt)
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt?, status: Int) {
@@ -828,7 +938,7 @@ class TozoBleManager(private val context: Context) {
         override fun onCharacteristicChanged(gatt: BluetoothGatt?, characteristic: BluetoothGattCharacteristic?) {
             if (characteristic?.uuid == NOTIFY_UUID) {
                 val data = characteristic.value ?: return
-                parseNotification(data)
+                rxReassembler.feed(data)?.let { parseNotification(it) }
             }
         }
 
@@ -838,7 +948,7 @@ class TozoBleManager(private val context: Context) {
             value: ByteArray
         ) {
             if (characteristic.uuid == NOTIFY_UUID) {
-                parseNotification(value)
+                rxReassembler.feed(value)?.let { parseNotification(it) }
             }
         }
     }
