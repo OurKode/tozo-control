@@ -55,9 +55,9 @@ Releases are built locally using the project's consistent release signing keysto
 
 ```bash
 ./gradlew testDebugUnitTest assembleRelease
-git tag -a v1.7.0 -m "Release v1.7.0"
-git push origin v1.7.0
-gh release create v1.7.0 app/build/outputs/apk/release/tozo-control-v1.7.0-release.apk --title "" --notes-file notes.md
+git tag -a v1.7.1 -m "Release v1.7.1"
+git push origin v1.7.1
+gh release create v1.7.1 app/build/outputs/apk/release/tozo-control-v1.7.1-release.apk --title "" --notes-file notes.md
 ```
 
 ---

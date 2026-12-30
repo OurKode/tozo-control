@@ -7,7 +7,7 @@ Load only what the task needs, not all of it.
 
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — layers, file map, state-ownership and cooldown contracts, known seams, "where to make a change" table. Load before any non-trivial edit.
 - **[DESIGN.md](DESIGN.md)** — colour system, type scale, motion specs. Required for any UI work.
-- **[README.md](README.md)** — BLE protocol reference. Required before touching packet bytes.
+- **[docs/BLE_PROTOCOL.md](docs/BLE_PROTOCOL.md)** — BLE protocol reference. Required before touching packet bytes.
 - **[VERSIONING.md](VERSIONING.md)** / **[CHANGELOG.md](CHANGELOG.md)** — release formula and user-facing change log.
 - `CLAUDE.md` is a pointer to this file, not a second copy of the rules. Do not duplicate rules into other files.
 
@@ -41,7 +41,7 @@ Load only what the task needs, not all of it.
 
 ## Boundaries
 - **Zero Third-Party Tracking**: Dilarang menambahkan SDK analitik, iklan, Firebase Analytics, atau pelacak pihak ketiga.
-- **Hardware Protocol Safety**: Jangan memodifikasi urutan byte paket tanpa verifikasi checksum dan opcode resmi di [README.md](README.md).
+- **Hardware Protocol Safety**: Jangan memodifikasi urutan byte paket tanpa verifikasi checksum dan opcode resmi di [docs/BLE_PROTOCOL.md](docs/BLE_PROTOCOL.md).
 - **Deterministic Versioning**: Patuhi formula SemVer 2.0.0 di [VERSIONING.md](VERSIONING.md) dan [app/build.gradle.kts](app/build.gradle.kts):
   `versionCode = (versionMajor * 10000) + (versionMinor * 100) + versionPatch`.
 - **Changelog Hygiene**: Setiap penambahan fitur atau perbaikan bug wajib mencatat entri di `CHANGELOG.md` pada bagian `[Unreleased]`.

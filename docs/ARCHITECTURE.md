@@ -45,7 +45,7 @@ Everything is one-way:
 | `ui/settings/SettingsScreen.kt` | Categorized Settings Hub and 5 focused sub-pages (`Appearance`, `Controls & Feel`, `Updates`, `Debug`, `About`), rendered natively in the active Interface Style. |
 | `theme/Theme.kt` | `TOZOControlTheme`, `LocalInterfaceStyle`, Material 3 Dynamic Color overlay, rounded/bevel/square `Shapes`, and `LocalHapticFeedback` override mapping Compose types to native `VIRTUAL_KEY` / `SEGMENT_TICK`. |
 | `theme/Color.kt`, `theme/Type.kt` | Curated Light/Dark/AMOLED edition tokens (all verified >= 4.5:1 WCAG AA), tonal surface container steps, and system type ramps. |
-| `theme/StyleIcons.kt` | Shared 20dp Canvas vector icon set for navigation, Settings categories, and noise modes. |
+| `theme/StyleIcons.kt` | Bundled Material Symbols VectorDrawable icon map (`Sharp` for Waybill/Studio Deck, `Rounded` for Material 3) for navigation, Settings categories, and noise modes. |
 | `service/TozoGameModeTileService.kt` | Quick Settings tile. Uses `TozoBleManager.getInstance(context)` — never constructs its own manager. |
 | `service/TozoNoiseTileService.kt` | Quick Settings tile, same rule. |
 
@@ -91,7 +91,7 @@ the setting survives a reconnect. Do not collapse these into one packet.
 
 **Packet framing.** `buildPacket(opcode, payload)` = opcode + length byte +
 payload + checksum, where checksum is `(sum(payload) % 256).toByte()`. Gains are
-`round(gainDb * 10)`. Verified against `README.md` — do not reorder bytes
+`round(gainDb * 10)`. Verified against `docs/BLE_PROTOCOL.md` — do not reorder bytes
 without a captured trace.
 
 ## 4. Known seam
@@ -111,7 +111,7 @@ reasonable future refactor but not a safe drive-by change.
 
 | You want to… | Touch |
 |---|---|
-| Add a device command | `TozoBleManager` (+ `README.md` protocol section, + a serialization test) |
+| Add a device command | `TozoBleManager` (+ `docs/BLE_PROTOCOL.md`, + a serialization test) |
 | Add a control to the main screen | `MainScreen.kt` → `MainScreenViewModel` (cooldown guard) → `TozoBleManager` |
 | Add a screen | `NavigationKeys.kt` → `Navigation.kt` `entryProvider` |
 | Add a preference | `AppPreferencesRepository` (`AppSettings` + getter + setter) then thread it through `MainNavigation` |

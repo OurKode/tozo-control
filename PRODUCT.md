@@ -54,7 +54,7 @@ A reverse-engineered, direct-to-hardware BLE GATT controller for TOZO AeroSound 
 - No background battery drain; BLE links are on-demand.
 - Release APK under 1.5 MB via R8 full-mode shrinking and resource shrinking.
 - `TozoBleManager` is the single source of truth for device state; UI consumes state through `MainScreenViewModel`.
-- BLE command safety: serialized GATT writes, cooldown guards (400 ms noise profile, 450 ms game mode, 100–300 ms EQ) to prevent register freeze; verify packet order/checksum against `README.md`.
+- BLE command safety: serialized GATT writes, cooldown guards (400 ms noise profile, 450 ms game mode, 100–300 ms EQ) to prevent register freeze; verify packet order/checksum against `docs/BLE_PROTOCOL.md`.
 - Unstable/seam note: EQ preset selection/custom gains currently live partly in Compose state; applied curve is `TozoBleManager.currentEq`.
 
 ## Brand Commitments
@@ -67,7 +67,8 @@ A reverse-engineered, direct-to-hardware BLE GATT controller for TOZO AeroSound 
 
 ## Evidence on Hand
 
-- `README.md` — full reverse-engineered BLE protocol specification, build/install instructions.
+- `docs/BLE_PROTOCOL.md` — reverse-engineered BLE protocol specification.
+- `docs/BUILDING.md` — build, test, and install instructions.
 - `docs/ARCHITECTURE.md` — layer map, contracts, known EQ seam.
 - `DESIGN.md` — existing visual design system (colors, type scale, motion).
 - `CHANGELOG.md` — released feature history (v1.0.0 → v1.5.1).
