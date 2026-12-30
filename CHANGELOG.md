@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.1] - 2026-12-30
+
+### Changed
+- Replaced hand-drawn Canvas UI icons in `StyleIcons.kt` with 17 bundled Material Symbols VectorDrawables in adaptive variants (`Rounded` for Material 3, `Sharp` for Waybill and Studio Deck), with RTL `autoMirrored` on navigation arrows.
+- Combined Quick Settings tile flow collectors with `combine(...).distinctUntilChanged()` on `Dispatchers.Main.immediate`.
+
+### Fixed
+- Serialized `TozoBleManager` BLE writes through a single FIFO `Channel` guarded by `sendMutex`, re-validating the active `BluetoothGatt` session after rate-limit delays, and cancelling `flushJob`/`retryScanJob` and draining queued commands on disconnect or simulation switch.
+- Switched `AppPreferencesRepository.settings` and `TozoBleManager.eqSyncRevision` to atomic `MutableStateFlow.update`, made pending noise/game intents `AtomicReference`, and marked cross-thread `Job`/simulator flags `@Volatile`.
+- Guarded `AppUpdater` job launches and cancellation state updates with `jobLock` + job identity checks so `discardDownloadedApk()` is never overwritten by a cancelling download, and added `ensureActive()` checks across redirect hops.
+- Extracted `ControlCooldownGate` with `compareAndSet` and `finally` cleanup so cancellation cannot leave control cooldowns stuck pending, and removed redundant `viewModelScope.launch` wrappers in `MainScreenViewModel`.
+
 ## [1.7.0] - 2026-12-27
 
 ### Added
