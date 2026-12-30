@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class TozoNoiseTileService : TileService() {
@@ -25,7 +27,7 @@ class TozoNoiseTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         scope?.cancel()
-        val coroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        val coroutineScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         scope = coroutineScope
 
         // If disconnected when notification shade is pulled down, initiate background reconnect
@@ -34,21 +36,17 @@ class TozoNoiseTileService : TileService() {
         }
 
         coroutineScope.launch {
-            bleManager.isConnected.collect {
-                updateTileState()
+            combine(
+                bleManager.isConnected,
+                bleManager.isConnecting,
+                bleManager.currentNoiseMode
+            ) { connected, connecting, noiseMode ->
+                Triple(connected, connecting, noiseMode)
             }
-        }
-
-        coroutineScope.launch {
-            bleManager.isConnecting.collect {
-                updateTileState()
-            }
-        }
-
-        coroutineScope.launch {
-            bleManager.currentNoiseMode.collect {
-                updateTileState()
-            }
+                .distinctUntilChanged()
+                .collect {
+                    updateTileState()
+                }
         }
     }
 

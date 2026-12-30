@@ -12,12 +12,15 @@ import android.content.IntentFilter
 import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.*
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 enum class NoiseMode(val code: Int, val label: String, val hexCmd: String, val bootHexCmd: String) {
@@ -214,12 +217,32 @@ class TozoBleManager(private val context: Context) {
     @Volatile
     private var writeChar: BluetoothGattCharacteristic? = null
 
+    private class BleCommand(
+        val gatt: BluetoothGatt,
+        val characteristic: BluetoothGattCharacteristic,
+        val bytes: ByteArray,
+        val desc: String,
+        val minGapMs: Long
+    )
+
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val commandChannel = Channel<BleCommand>(Channel.UNLIMITED)
+    @Volatile
     private var scanTimeoutJob: Job? = null
+    @Volatile
     private var connectTimeoutJob: Job? = null
+    @Volatile
     private var mtuTimeoutJob: Job? = null
+    @Volatile
     private var bootNoiseJob: Job? = null
+    @Volatile
     private var verifyGameJob: Job? = null
+    @Volatile
+    private var telemetryJob: Job? = null
+    @Volatile
+    private var flushJob: Job? = null
+    @Volatile
+    private var retryScanJob: Job? = null
     private val rxReassembler = NotificationReassembler()
     @Volatile
     private var hasTriedScanInAttempt = false
@@ -316,10 +339,8 @@ class TozoBleManager(private val context: Context) {
     private val _isGameMode = MutableStateFlow(prefs.getBoolean("last_game_mode", false))
     val isGameMode: StateFlow<Boolean> = _isGameMode.asStateFlow()
 
-    @Volatile
-    private var pendingNoiseMode: NoiseMode? = null
-    @Volatile
-    private var pendingGameMode: Boolean? = null
+    private val pendingNoiseMode = AtomicReference<NoiseMode?>(null)
+    private val pendingGameMode = AtomicReference<Boolean?>(null)
 
     private val savedEqList = prefs.getString("last_eq_gains", null)?.split(",")?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 10 } ?: List(10) { 0.0f }
     private val _currentEq = MutableStateFlow(savedEqList)
@@ -373,6 +394,14 @@ class TozoBleManager(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error registering Bluetooth broadcast receiver", e)
+        }
+        scope.launch {
+            for (cmd in commandChannel) {
+                sendMutex.withLock {
+                    if (simulationEnabled || cmd.gatt !== bluetoothGatt || writeChar == null) return@withLock
+                    writeBytesLocked(cmd.gatt, cmd.characteristic, cmd.bytes, cmd.desc, cmd.minGapMs)
+                }
+            }
         }
     }
 
@@ -486,18 +515,12 @@ class TozoBleManager(private val context: Context) {
         simulationEnabled = enabled
         if (enabled) {
             stopScan()
-            cancelConnectTimeout()
-            cancelMtuTimeout()
+            cancelActiveSessionJobs()
+            drainCommandQueue()
             discoveryStarted = false
             rxReassembler.clear()
-            telemetryJob?.cancel()
-            telemetryJob = null
-            bootNoiseJob?.cancel()
-            bootNoiseJob = null
-            verifyGameJob?.cancel()
-            verifyGameJob = null
-            pendingNoiseMode = null
-            pendingGameMode = null
+            pendingNoiseMode.set(null)
+            pendingGameMode.set(null)
             try {
                 bluetoothGatt?.disconnect()
                 bluetoothGatt?.close()
@@ -514,8 +537,8 @@ class TozoBleManager(private val context: Context) {
             simulator?.onEnabledChanged(true)
         } else {
             simulator?.onEnabledChanged(false)
-            pendingNoiseMode = null
-            pendingGameMode = null
+            pendingNoiseMode.set(null)
+            pendingGameMode.set(null)
             _isConnected.value = false
             _isConnecting.value = false
             _batteryLeft.value = 0
@@ -685,6 +708,27 @@ class TozoBleManager(private val context: Context) {
         mtuTimeoutJob = null
     }
 
+    private fun cancelActiveSessionJobs() {
+        cancelConnectTimeout()
+        cancelMtuTimeout()
+        retryScanJob?.cancel()
+        retryScanJob = null
+        flushJob?.cancel()
+        flushJob = null
+        telemetryJob?.cancel()
+        telemetryJob = null
+        bootNoiseJob?.cancel()
+        bootNoiseJob = null
+        verifyGameJob?.cancel()
+        verifyGameJob = null
+    }
+
+    private fun drainCommandQueue() {
+        while (commandChannel.tryReceive().isSuccess) {
+            // Discard commands queued for a closed GATT session
+        }
+    }
+
     private fun startServiceDiscoveryOnce(gatt: BluetoothGatt?) {
         if (gatt == null || gatt !== bluetoothGatt || discoveryStarted) return
         discoveryStarted = true
@@ -748,16 +792,10 @@ class TozoBleManager(private val context: Context) {
             return
         }
         stopScan()
-        cancelConnectTimeout()
-        cancelMtuTimeout()
+        cancelActiveSessionJobs()
+        drainCommandQueue()
         discoveryStarted = false
         rxReassembler.clear()
-        telemetryJob?.cancel()
-        telemetryJob = null
-        bootNoiseJob?.cancel()
-        bootNoiseJob = null
-        verifyGameJob?.cancel()
-        verifyGameJob = null
         try {
             bluetoothGatt?.disconnect()
             bluetoothGatt?.close()
@@ -803,9 +841,12 @@ class TozoBleManager(private val context: Context) {
                     hasTriedScanInAttempt = true
                     Log.w(TAG, "GATT failed ($status), switching to automatic BLE scan...")
                     _statusText.value = "Scanning for TOZO devices..."
-                    scope.launch {
+                    retryScanJob?.cancel()
+                    retryScanJob = scope.launch {
                         delay(250)
-                        startScan()
+                        if (!simulationEnabled && _isConnecting.value && !_isConnected.value) {
+                            startScan()
+                        }
                     }
                 } else {
                     _isConnecting.value = false
@@ -1037,7 +1078,7 @@ class TozoBleManager(private val context: Context) {
             }
             _currentEq.value = list
             prefs.edit().putString("last_eq_gains", list.joinToString(",")).apply()
-            _eqSyncRevision.value += 1
+            _eqSyncRevision.update { it + 1 }
         }
         // 6. Touch Configuration: 00 03 0a [5B Left] [5B Right] [chk]
         else if (hexStr.startsWith("00030a") && data.size >= 13) {
@@ -1056,18 +1097,16 @@ class TozoBleManager(private val context: Context) {
         }
     }
 
-    private var telemetryJob: Job? = null
-
     private fun flushPendingAndQueryTelemetry() {
-        scope.launch {
+        flushJob?.cancel()
+        flushJob = scope.launch {
             delay(50)
-            pendingNoiseMode?.let { mode ->
-                pendingNoiseMode = null
+            if (simulationEnabled || !_isConnected.value || writeChar == null) return@launch
+            pendingNoiseMode.getAndSet(null)?.let { mode ->
                 setNoiseMode(mode)
                 delay(200)
             }
-            pendingGameMode?.let { enable ->
-                pendingGameMode = null
+            pendingGameMode.getAndSet(null)?.let { enable ->
                 setGameMode(enable)
                 delay(200)
             }
@@ -1121,6 +1160,7 @@ class TozoBleManager(private val context: Context) {
         if (elapsed < minGapMs) {
             delay(minGapMs - elapsed)
         }
+        if (simulationEnabled || gatt !== bluetoothGatt || writeChar == null) return
         val hexStr = bytes.joinToString("") { "%02x".format(it) }
         Log.w(TAG, "SEND Earbud ($desc): $hexStr")
 
@@ -1142,11 +1182,7 @@ class TozoBleManager(private val context: Context) {
         val gatt = bluetoothGatt ?: return
         val char = writeChar ?: return
 
-        scope.launch {
-            sendMutex.withLock {
-                writeBytesLocked(gatt, char, hexToByteArray(hexStr), desc, minGapMs)
-            }
-        }
+        commandChannel.trySend(BleCommand(gatt, char, hexToByteArray(hexStr), desc, minGapMs))
     }
 
     fun setGameMode(enable: Boolean) {
@@ -1158,7 +1194,7 @@ class TozoBleManager(private val context: Context) {
         prefs.edit().putBoolean("last_game_mode", enable).apply()
 
         if (!_isConnected.value || writeChar == null) {
-            pendingGameMode = enable
+            pendingGameMode.set(enable)
             connect()
             return
         }
@@ -1181,7 +1217,7 @@ class TozoBleManager(private val context: Context) {
         prefs.edit().putString("last_noise_mode", mode.name).apply()
 
         if (!_isConnected.value || writeChar == null) {
-            pendingNoiseMode = mode
+            pendingNoiseMode.set(mode)
             connect()
             return
         }

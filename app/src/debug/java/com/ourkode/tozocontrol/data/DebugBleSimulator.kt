@@ -22,7 +22,9 @@ internal class DebugBleSimulator(
         const val CONNECT_DELAY_MS = 350L
     }
 
+    @Volatile
     private var enabled = false
+    @Volatile
     private var connectJob: Job? = null
 
     override fun onEnabledChanged(enabled: Boolean) {

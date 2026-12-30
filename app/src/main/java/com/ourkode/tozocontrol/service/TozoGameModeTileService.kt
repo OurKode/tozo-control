@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class TozoGameModeTileService : TileService() {
@@ -24,7 +26,7 @@ class TozoGameModeTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         scope?.cancel()
-        val coroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        val coroutineScope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         scope = coroutineScope
 
         // If disconnected when notification shade is pulled down, initiate background reconnect
@@ -33,21 +35,17 @@ class TozoGameModeTileService : TileService() {
         }
 
         coroutineScope.launch {
-            bleManager.isConnected.collect {
-                updateTileState()
+            combine(
+                bleManager.isConnected,
+                bleManager.isConnecting,
+                bleManager.isGameMode
+            ) { connected, connecting, gameMode ->
+                Triple(connected, connecting, gameMode)
             }
-        }
-
-        coroutineScope.launch {
-            bleManager.isConnecting.collect {
-                updateTileState()
-            }
-        }
-
-        coroutineScope.launch {
-            bleManager.isGameMode.collect {
-                updateTileState()
-            }
+                .distinctUntilChanged()
+                .collect {
+                    updateTileState()
+                }
         }
     }
 

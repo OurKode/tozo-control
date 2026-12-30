@@ -6,12 +6,47 @@ import androidx.lifecycle.viewModelScope
 import com.ourkode.tozocontrol.data.NoiseMode
 import com.ourkode.tozocontrol.data.TouchConfig
 import com.ourkode.tozocontrol.data.TozoBleManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/**
+ * Drops duplicate control taps while a hardware cooldown window is active,
+ * and always clears pending state in `finally` if the coroutine is cancelled.
+ */
+internal class ControlCooldownGate(
+    private val scope: CoroutineScope,
+    private val cooldownMs: Long
+) {
+    private val _isPending = MutableStateFlow(false)
+    val isPending: StateFlow<Boolean> = _isPending.asStateFlow()
+
+    @Volatile
+    private var cooldownJob: Job? = null
+
+    fun tryRun(action: () -> Unit): Boolean {
+        if (!_isPending.compareAndSet(expect = false, update = true)) return false
+        cooldownJob?.cancel()
+        cooldownJob = scope.launch {
+            try {
+                action()
+                delay(cooldownMs)
+            } finally {
+                _isPending.value = false
+            }
+        }
+        return true
+    }
+
+    fun cancel() {
+        cooldownJob?.cancel()
+        cooldownJob = null
+    }
+}
 
 class MainScreenViewModel(application: Application) : AndroidViewModel(application) {
     val bleManager = TozoBleManager.getInstance(application.applicationContext)
@@ -31,19 +66,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     val eqSyncRevision = bleManager.eqSyncRevision
     val touchConfig = bleManager.touchConfig
 
-    // Cooldown states to prevent BLE command flooding
-    private val _isNoisePending = MutableStateFlow(false)
-    val isNoisePending: StateFlow<Boolean> = _isNoisePending.asStateFlow()
+    // Cooldown gates to prevent BLE command flooding
+    private val noiseGate = ControlCooldownGate(viewModelScope, cooldownMs = 400L)
+    private val gameModeGate = ControlCooldownGate(viewModelScope, cooldownMs = 450L)
+    private val eqGate = ControlCooldownGate(viewModelScope, cooldownMs = 400L)
 
-    private val _isGameModePending = MutableStateFlow(false)
-    val isGameModePending: StateFlow<Boolean> = _isGameModePending.asStateFlow()
-
-    private val _isEqPending = MutableStateFlow(false)
-    val isEqPending: StateFlow<Boolean> = _isEqPending.asStateFlow()
-
-    private var noiseJob: Job? = null
-    private var gameJob: Job? = null
-    private var eqJob: Job? = null
+    val isNoisePending: StateFlow<Boolean> = noiseGate.isPending
+    val isGameModePending: StateFlow<Boolean> = gameModeGate.isPending
+    val isEqPending: StateFlow<Boolean> = eqGate.isPending
 
     fun connect(mac: String? = null) {
         bleManager.connect(mac)
@@ -62,51 +92,23 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setGameMode(enable: Boolean) {
-        if (_isGameModePending.value) return
-        gameJob?.cancel()
-        _isGameModePending.value = true
-        gameJob = viewModelScope.launch {
-            bleManager.setGameMode(enable)
-            // 450ms cooldown for hardware latency mode stabilization
-            delay(450)
-            _isGameModePending.value = false
-        }
+        gameModeGate.tryRun { bleManager.setGameMode(enable) }
     }
 
     fun setNoiseMode(mode: NoiseMode) {
-        if (_isNoisePending.value) return
-        noiseJob?.cancel()
-        _isNoisePending.value = true
-        noiseJob = viewModelScope.launch {
-            bleManager.setNoiseMode(mode)
-            // 400ms cooldown between noise cancellation profile switches
-            delay(400)
-            _isNoisePending.value = false
-        }
+        noiseGate.tryRun { bleManager.setNoiseMode(mode) }
     }
 
     fun setEqGains(gains: List<Float>) {
-        if (_isEqPending.value) return
-        eqJob?.cancel()
-        _isEqPending.value = true
-        eqJob = viewModelScope.launch {
-            bleManager.setEqGains(gains)
-            // 400ms cooldown to ensure 24-byte DSP payload persists stably in earbud registers
-            delay(400)
-            _isEqPending.value = false
-        }
+        eqGate.tryRun { bleManager.setEqGains(gains) }
     }
 
     fun setTouchConfig(config: TouchConfig) {
-        viewModelScope.launch {
-            bleManager.setTouchConfig(config)
-        }
+        bleManager.setTouchConfig(config)
     }
 
     fun resetEq() {
-        viewModelScope.launch {
-            bleManager.resetEq()
-        }
+        bleManager.resetEq()
     }
 
     override fun onCleared() {

@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -71,199 +72,247 @@ class AppUpdater private constructor(context: Context) {
     private val _state = MutableStateFlow<OtaUiState>(OtaUiState.Idle)
     val state: StateFlow<OtaUiState> = _state.asStateFlow()
 
+    private val jobLock = Any()
+
     @Volatile
     private var activeJob: Job? = null
+
+    private fun isCurrentJob(job: Job?): Boolean = synchronized(jobLock) { activeJob === job }
+
+    private fun setStateIfCurrent(job: Job?, state: OtaUiState) {
+        synchronized(jobLock) {
+            if (activeJob === job) {
+                _state.value = state
+            }
+        }
+    }
 
     init {
         cleanupOldApks()
     }
 
     fun checkForUpdate() {
-        if (_state.value is OtaUiState.Checking ||
-            _state.value is OtaUiState.Downloading ||
-            _state.value is OtaUiState.Verifying
-        ) {
-            return
-        }
-
         val currentInfo = readAppVersionInfo(appContext)
-        activeJob?.cancel()
-        _state.value = OtaUiState.Checking
-
-        activeJob = scope.launch {
-            try {
-                val release = fetchLatestRelease(currentInfo.versionName)
-                if (release == null) {
-                    _state.value = OtaUiState.Error("No release APK found on GitHub.")
-                    return@launch
-                }
-                if (isNewerVersion(currentInfo.versionName, release.version)) {
-                    _state.value = OtaUiState.UpdateAvailable(release)
-                } else {
-                    _state.value = OtaUiState.UpToDate(currentInfo.versionName)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: UnknownHostException) {
-                _state.value = buildDnsErrorState()
-            } catch (_: SocketTimeoutException) {
-                _state.value = OtaUiState.Error("GitHub timed out. Check your connection and retry.")
-            } catch (e: HttpStatusException) {
-                _state.value = OtaUiState.Error(e.userMessage)
-            } catch (e: IOException) {
-                _state.value = OtaUiState.Error(
-                    e.message?.takeIf { it.isNotBlank() } ?: "Could not reach GitHub Releases."
-                )
-            } catch (_: Exception) {
-                _state.value = OtaUiState.Error("Could not parse release metadata from GitHub.")
+        val jobToStart: Job
+        synchronized(jobLock) {
+            if (_state.value is OtaUiState.Checking ||
+                _state.value is OtaUiState.Downloading ||
+                _state.value is OtaUiState.Verifying
+            ) {
+                return
             }
+            activeJob?.cancel()
+            _state.value = OtaUiState.Checking
+            lateinit var launched: Job
+            launched = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val release = fetchLatestRelease(currentInfo.versionName)
+                    if (release == null) {
+                        setStateIfCurrent(launched, OtaUiState.Error("No release APK found on GitHub."))
+                        return@launch
+                    }
+                    if (isNewerVersion(currentInfo.versionName, release.version)) {
+                        setStateIfCurrent(launched, OtaUiState.UpdateAvailable(release))
+                    } else {
+                        setStateIfCurrent(launched, OtaUiState.UpToDate(currentInfo.versionName))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: UnknownHostException) {
+                    setStateIfCurrent(launched, buildDnsErrorState())
+                } catch (_: SocketTimeoutException) {
+                    setStateIfCurrent(launched, OtaUiState.Error("GitHub timed out. Check your connection and retry."))
+                } catch (e: HttpStatusException) {
+                    setStateIfCurrent(launched, OtaUiState.Error(e.userMessage))
+                } catch (e: IOException) {
+                    setStateIfCurrent(
+                        launched,
+                        OtaUiState.Error(
+                            e.message?.takeIf { it.isNotBlank() } ?: "Could not reach GitHub Releases."
+                        )
+                    )
+                } catch (_: Exception) {
+                    setStateIfCurrent(launched, OtaUiState.Error("Could not parse release metadata from GitHub."))
+                }
+            }
+            activeJob = launched
+            jobToStart = launched
         }
+        jobToStart.start()
     }
 
     fun downloadAndVerify(release: ReleaseInfo) {
-        if (_state.value is OtaUiState.Downloading || _state.value is OtaUiState.Verifying) {
-            return
-        }
         val currentInfo = readAppVersionInfo(appContext)
-        if (!isAllowedOtaUrl(release.asset.downloadUrl)) {
-            _state.value = OtaUiState.Error("Blocked untrusted download host.", release = release)
-            return
-        }
-
-        activeJob?.cancel()
-        _state.value = OtaUiState.Downloading(
-            release = release,
-            downloadedBytes = 0L,
-            totalBytes = release.asset.sizeBytes
-        )
-
-        activeJob = scope.launch {
-            var partFile: File? = null
-            try {
-                if (!otaDir.exists() && !otaDir.mkdirs()) {
-                    throw IOException("Could not create local cache directory.")
-                }
-                cleanupOldApks()
-
-                val safeName = sanitizeApkFileName(release.asset.name)
-                val targetFile = File(otaDir, safeName)
-                val stagingFile = File(otaDir, "$safeName.part")
-                partFile = stagingFile
-
-                val digest = MessageDigest.getInstance("SHA-256")
-                val conn = openSafeConnection(
-                    initialUrl = release.asset.downloadUrl,
-                    accept = "application/octet-stream",
-                    userAgent = "TOZO-Control/${currentInfo.versionName}",
-                    readTimeoutMs = DOWNLOAD_READ_TIMEOUT_MS
-                )
-
-                try {
-                    val code = conn.responseCode
-                    if (code !in 200..299) {
-                        throw HttpStatusException(code, mapDownloadHttpError(code))
-                    }
-                    val totalBytes = if (conn.contentLengthLong > 0L) {
-                        conn.contentLengthLong
-                    } else {
-                        release.asset.sizeBytes
-                    }
-
-                    var downloaded = 0L
-                    var lastEmitMs = 0L
-
-                    conn.inputStream.use { input ->
-                        FileOutputStream(stagingFile).use { output ->
-                            val buffer = ByteArray(16 * 1024)
-                            while (true) {
-                                coroutineContext.ensureActive()
-                                val read = input.read(buffer)
-                                if (read == -1) break
-                                output.write(buffer, 0, read)
-                                digest.update(buffer, 0, read)
-                                downloaded += read
-                                val now = System.currentTimeMillis()
-                                if (now - lastEmitMs >= PROGRESS_THROTTLE_MS ||
-                                    (totalBytes > 0L && downloaded >= totalBytes)
-                                ) {
-                                    lastEmitMs = now
-                                    _state.value = OtaUiState.Downloading(
-                                        release = release,
-                                        downloadedBytes = downloaded,
-                                        totalBytes = totalBytes
-                                    )
-                                }
-                            }
-                            output.fd.sync()
-                        }
-                    }
-
-                    if (downloaded <= 0L) {
-                        throw IOException("Downloaded file is empty.")
-                    }
-                    if (release.asset.sizeBytes > 0L && downloaded != release.asset.sizeBytes) {
-                        throw IOException("Download incomplete. Expected ${formatByteSize(release.asset.sizeBytes)}.")
-                    }
-                } finally {
-                    conn.disconnect()
-                }
-
-                _state.value = OtaUiState.Verifying(release)
-
-                val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
-                val expectedSha256 = release.asset.sha256Hex
-                if (expectedSha256 != null && !actualSha256.equals(expectedSha256, ignoreCase = true)) {
-                    throw IOException("SHA-256 mismatch. Download discarded.")
-                }
-
-                verifyArchiveCompatibility(stagingFile, currentInfo)
-
-                if (targetFile.exists()) targetFile.delete()
-                if (!stagingFile.renameTo(targetFile)) {
-                    stagingFile.copyTo(targetFile, overwrite = true)
-                    stagingFile.delete()
-                }
-                partFile = null
-
-                _state.value = OtaUiState.ReadyToInstall(release = release, apkFile = targetFile)
-            } catch (e: CancellationException) {
-                partFile?.delete()
-                _state.value = OtaUiState.UpdateAvailable(release)
-                throw e
-            } catch (_: UnknownHostException) {
-                partFile?.delete()
-                _state.value = buildDnsErrorState(release = release)
-            } catch (_: SocketTimeoutException) {
-                partFile?.delete()
-                _state.value = OtaUiState.Error(
-                    "Download timed out. Retry on a steadier connection.",
-                    release = release
-                )
-            } catch (e: HttpStatusException) {
-                partFile?.delete()
-                _state.value = OtaUiState.Error(e.userMessage, release = release)
-            } catch (e: IOException) {
-                partFile?.delete()
-                _state.value = OtaUiState.Error(
-                    e.message?.takeIf { it.isNotBlank() } ?: "Download failed.",
-                    release = release
-                )
-            } catch (_: Exception) {
-                partFile?.delete()
-                _state.value = OtaUiState.Error("Failed to verify downloaded APK.", release = release)
+        val jobToStart: Job
+        synchronized(jobLock) {
+            if (_state.value is OtaUiState.Downloading || _state.value is OtaUiState.Verifying) {
+                return
             }
+            if (!isAllowedOtaUrl(release.asset.downloadUrl)) {
+                _state.value = OtaUiState.Error("Blocked untrusted download host.", release = release)
+                return
+            }
+
+            activeJob?.cancel()
+            _state.value = OtaUiState.Downloading(
+                release = release,
+                downloadedBytes = 0L,
+                totalBytes = release.asset.sizeBytes
+            )
+
+            lateinit var launched: Job
+            launched = scope.launch(start = CoroutineStart.LAZY) {
+                var partFile: File? = null
+                try {
+                    if (!otaDir.exists() && !otaDir.mkdirs()) {
+                        throw IOException("Could not create local cache directory.")
+                    }
+                    cleanupOldApks()
+
+                    val safeName = sanitizeApkFileName(release.asset.name)
+                    val targetFile = File(otaDir, safeName)
+                    val stagingFile = File(otaDir, "$safeName.part")
+                    partFile = stagingFile
+
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    val conn = openSafeConnection(
+                        initialUrl = release.asset.downloadUrl,
+                        accept = "application/octet-stream",
+                        userAgent = "TOZO-Control/${currentInfo.versionName}",
+                        readTimeoutMs = DOWNLOAD_READ_TIMEOUT_MS
+                    )
+
+                    try {
+                        val code = conn.responseCode
+                        if (code !in 200..299) {
+                            throw HttpStatusException(code, mapDownloadHttpError(code))
+                        }
+                        val totalBytes = if (conn.contentLengthLong > 0L) {
+                            conn.contentLengthLong
+                        } else {
+                            release.asset.sizeBytes
+                        }
+
+                        var downloaded = 0L
+                        var lastEmitMs = 0L
+
+                        conn.inputStream.use { input ->
+                            FileOutputStream(stagingFile).use { output ->
+                                val buffer = ByteArray(16 * 1024)
+                                while (true) {
+                                    coroutineContext.ensureActive()
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    output.write(buffer, 0, read)
+                                    digest.update(buffer, 0, read)
+                                    downloaded += read
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastEmitMs >= PROGRESS_THROTTLE_MS ||
+                                        (totalBytes > 0L && downloaded >= totalBytes)
+                                    ) {
+                                        lastEmitMs = now
+                                        setStateIfCurrent(
+                                            launched,
+                                            OtaUiState.Downloading(
+                                                release = release,
+                                                downloadedBytes = downloaded,
+                                                totalBytes = totalBytes
+                                            )
+                                        )
+                                    }
+                                }
+                                output.fd.sync()
+                            }
+                        }
+
+                        if (downloaded <= 0L) {
+                            throw IOException("Downloaded file is empty.")
+                        }
+                        if (release.asset.sizeBytes > 0L && downloaded != release.asset.sizeBytes) {
+                            throw IOException("Download incomplete. Expected ${formatByteSize(release.asset.sizeBytes)}.")
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+
+                    setStateIfCurrent(launched, OtaUiState.Verifying(release))
+
+                    val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                    val expectedSha256 = release.asset.sha256Hex
+                    if (expectedSha256 != null && !actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                        throw IOException("SHA-256 mismatch. Download discarded.")
+                    }
+
+                    verifyArchiveCompatibility(stagingFile, currentInfo)
+
+                    if (targetFile.exists()) targetFile.delete()
+                    if (!stagingFile.renameTo(targetFile)) {
+                        stagingFile.copyTo(targetFile, overwrite = true)
+                        stagingFile.delete()
+                    }
+                    partFile = null
+
+                    setStateIfCurrent(launched, OtaUiState.ReadyToInstall(release = release, apkFile = targetFile))
+                } catch (e: CancellationException) {
+                    partFile?.delete()
+                    if (isCurrentJob(launched)) {
+                        _state.value = OtaUiState.UpdateAvailable(release)
+                    }
+                    throw e
+                } catch (_: UnknownHostException) {
+                    partFile?.delete()
+                    setStateIfCurrent(launched, buildDnsErrorState(release = release))
+                } catch (_: SocketTimeoutException) {
+                    partFile?.delete()
+                    setStateIfCurrent(
+                        launched,
+                        OtaUiState.Error(
+                            "Download timed out. Retry on a steadier connection.",
+                            release = release
+                        )
+                    )
+                } catch (e: HttpStatusException) {
+                    partFile?.delete()
+                    setStateIfCurrent(launched, OtaUiState.Error(e.userMessage, release = release))
+                } catch (e: IOException) {
+                    partFile?.delete()
+                    setStateIfCurrent(
+                        launched,
+                        OtaUiState.Error(
+                            e.message?.takeIf { it.isNotBlank() } ?: "Download failed.",
+                            release = release
+                        )
+                    )
+                } catch (_: Exception) {
+                    partFile?.delete()
+                    setStateIfCurrent(launched, OtaUiState.Error("Failed to verify downloaded APK.", release = release))
+                }
+            }
+            activeJob = launched
+            jobToStart = launched
         }
+        jobToStart.start()
     }
 
     fun cancelDownload() {
-        val current = _state.value
-        if (current is OtaUiState.Downloading || current is OtaUiState.Verifying) {
-            activeJob?.cancel()
+        val jobToCancel = synchronized(jobLock) {
+            val current = _state.value
+            if (current is OtaUiState.Downloading || current is OtaUiState.Verifying) {
+                activeJob
+            } else {
+                null
+            }
         }
+        jobToCancel?.cancel()
     }
 
     fun discardDownloadedApk() {
-        activeJob?.cancel()
+        val jobToCancel = synchronized(jobLock) {
+            val prev = activeJob
+            activeJob = null
+            prev
+        }
+        jobToCancel?.cancel()
         cleanupOldApks()
         _state.value = OtaUiState.Idle
     }
@@ -363,7 +412,7 @@ class AppUpdater private constructor(context: Context) {
         }
     }
 
-    private fun fetchLatestRelease(currentVersion: String): ReleaseInfo? {
+    private suspend fun fetchLatestRelease(currentVersion: String): ReleaseInfo? {
         val conn = openSafeConnection(
             initialUrl = GITHUB_RELEASES_LATEST_API,
             accept = "application/vnd.github+json",
@@ -418,7 +467,7 @@ class AppUpdater private constructor(context: Context) {
         }
     }
 
-    private fun openSafeConnection(
+    private suspend fun openSafeConnection(
         initialUrl: String,
         accept: String,
         userAgent: String,
@@ -426,6 +475,7 @@ class AppUpdater private constructor(context: Context) {
     ): HttpURLConnection {
         var currentUrl = initialUrl
         repeat(MAX_REDIRECTS) {
+            coroutineContext.ensureActive()
             if (!isAllowedOtaUrl(currentUrl)) {
                 throw IOException("Blocked redirect to an untrusted host.")
             }

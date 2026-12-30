@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 enum class AppThemeMode(val label: String) {
     SYSTEM("System"),
@@ -118,43 +119,43 @@ class AppPreferencesRepository private constructor(context: Context) {
             .putString(KEY_THEME_MODE, mode.name)
             .putBoolean("dark_mode", mode == AppThemeMode.DARK)
             .apply()
-        _settings.value = _settings.value.copy(themeMode = mode)
+        _settings.update { it.copy(themeMode = mode) }
     }
 
     fun setInterfaceStyle(style: AppInterfaceStyle) {
         prefs.edit().putString(KEY_INTERFACE_STYLE, style.name).apply()
-        _settings.value = _settings.value.copy(interfaceStyle = style)
+        _settings.update { it.copy(interfaceStyle = style) }
     }
 
     fun setAppearance(appearance: AppAppearance) {
         prefs.edit().putString(KEY_APPEARANCE, appearance.name).apply()
-        _settings.value = _settings.value.copy(appearance = appearance)
+        _settings.update { it.copy(appearance = appearance) }
     }
 
     fun setDynamicColorEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DYNAMIC_COLOR_ENABLED, enabled).apply()
-        _settings.value = _settings.value.copy(dynamicColorEnabled = enabled)
+        _settings.update { it.copy(dynamicColorEnabled = enabled) }
     }
 
     fun setAmoledEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AMOLED_ENABLED, enabled).apply()
-        _settings.value = _settings.value.copy(amoledEnabled = enabled)
+        _settings.update { it.copy(amoledEnabled = enabled) }
     }
 
     fun setHapticEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HAPTIC_ENABLED, enabled).apply()
-        _settings.value = _settings.value.copy(hapticEnabled = enabled)
+        _settings.update { it.copy(hapticEnabled = enabled) }
     }
 
     fun setFocusModeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_FOCUS_MODE_ENABLED, enabled).apply()
-        _settings.value = _settings.value.copy(focusModeEnabled = enabled)
+        _settings.update { it.copy(focusModeEnabled = enabled) }
     }
 
     fun setDebugSimulationEnabled(enabled: Boolean) {
         if (!SimulationProvider.SUPPORTED) return
         prefs.edit().putBoolean(KEY_DEBUG_SIMULATION_ENABLED, enabled).apply()
-        _settings.value = _settings.value.copy(debugSimulationEnabled = enabled)
+        _settings.update { it.copy(debugSimulationEnabled = enabled) }
     }
 
     companion object {
